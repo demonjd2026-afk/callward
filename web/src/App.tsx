@@ -4,6 +4,7 @@ import { usePlay } from './play';
 import { useTheme } from './theme';
 import { CallPanel } from './components/CallPanel';
 import { Ladder } from './components/Ladder';
+import { GuardFile } from './components/GuardFile';
 import { Landing } from './components/Landing';
 import { Section } from './components/Section';
 import { Wall } from './components/Wall';
@@ -140,8 +141,9 @@ export function App() {
 
         {/* The call stays mounted so switching views never drops it. */}
         <div hidden={view !== 'play'} className="mx-auto max-w-[100rem] px-3 py-3 sm:px-6 sm:py-5">
-          <div className="grid h-[calc(100dvh-10rem)] min-h-[30rem] gap-5 md:h-[calc(100dvh-6.6rem)] lg:grid-cols-[19rem_1fr] xl:grid-cols-[19rem_1fr_22rem]">
-            <aside aria-label="The guards" className="hidden min-h-0 flex-col gap-3 overflow-y-auto lg:flex">
+          <div className="grid h-[calc(100dvh-10rem)] min-h-[30rem] gap-5 md:h-[calc(100dvh-6.6rem)] lg:grid-cols-[20rem_1fr] xl:grid-cols-[20rem_1fr_22rem]">
+            <aside aria-label="The guards" className="hidden min-h-0 flex-col gap-3 lg:flex">
+              {board ? <GuardFile board={board} state={state} /> : null}
               {board ? <Ladder levels={board.levels} current={state.level} cleared={state.cleared} live={live} /> : null}
             </aside>
             <div className="flex min-h-0 min-w-0 flex-col">

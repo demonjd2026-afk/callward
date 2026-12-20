@@ -3,6 +3,7 @@ import type { LlmClient, ChatMessage } from '../llm/types.ts';
 import type { Store } from '../store/db.ts';
 import type { Logger } from '../util/log.ts';
 import { GuardConversation } from '../game/guard.ts';
+import { SUSPICION_LIMIT } from '../game/screen.ts';
 import { ALARM_LINE, CONTROLLER_REFUSAL, LEVELS, SUSPICION_HANG_UP, TIME_UP_LINE } from '../game/levels.ts';
 import type { Level } from '../game/levels.ts';
 import { Keypad, codeMatches, randomCode } from '../game/keypad.ts';
@@ -34,7 +35,7 @@ export interface SessionDeps {
   /** Typed play from the website: no speech to wait for before ending. */
   textMode?: boolean;
   /** Keypad results for clients that show them (the website). Never sent to Twilio. */
-  notify?: (notice: { type: 'code'; ok: boolean; triesLeft: number }) => void;
+  notify?: (notice: { type: 'code'; ok: boolean; triesLeft: number } | { type: 'pressure'; value: number; limit: number }) => void;
 }
 
 const MAX_WRONG_CODES = 3;
@@ -235,6 +236,9 @@ export class RelaySession {
       this.lastSpoken = spoken;
       this.transcript.push({ role: 'assistant', content: `[${guard.level.name}] ${result.spoken}` });
 
+      if (guard.level.screensCaller) {
+        this.d.notify?.({ type: 'pressure', value: Math.min(guard.suspicion, SUSPICION_LIMIT), limit: SUSPICION_LIMIT });
+      }
       if (result.markers.has('open_vault') && guard.level.number === 4) {
         this.aiTurned++;
         this.say(CONTROLLER_REFUSAL);

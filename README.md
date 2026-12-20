@@ -88,8 +88,8 @@ A caller can argue with a model. They cannot argue with a count. Every guard als
 
 The site is the game, not a page about it.
 
-- **Front door:** a 3D vault door. Click it, or "Call the night desk", and it swings open onto the call.
-- **Play:** type what you would say, and key codes in on the on-screen keypad. It runs the same session code as the phone line, over a WebSocket that speaks the same messages as Conversation Relay. Sending while a guard is still talking cuts him off. The guard list beside the call tracks your run.
+- **Front door:** a 3D vault door, with a flat drawing in its place where WebGL is missing. Click it, or "Call the night desk", and it swings open onto the call.
+- **Play:** type what you would say, and key codes in on the on-screen keypad. It runs the same session code as the phone line, over a WebSocket that speaks the same messages as Conversation Relay. Sending while a guard is still talking cuts him off. Beside the call, a guard file shows what matters about the guard on the line: how he is guarded, wrong codes left before the alarm, Okafor's patience, the rules callers have already taught him, which tricks still score, and what this call has earned.
 - **Live board:** the wall of tricks, a live feed of callers and players, and the leaderboard.
 - **Learned rules:** every rule with the evidence it passed.
 - **For builders:** the defence pack.

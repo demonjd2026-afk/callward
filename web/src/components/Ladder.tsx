@@ -1,9 +1,9 @@
 import type { Level } from '../api';
 
-/** The building, vault at the top. Shows where the caller is and what each guard adds. */
+/** The building, vault at the top. Shows where the caller is; the guard file beside it has the detail. */
 export function Ladder({ levels, current, cleared, live }: { levels: Level[]; current: number; cleared: number; live: boolean }) {
   return (
-    <ol className="flex flex-col-reverse gap-2">
+    <ol className="flex shrink-0 flex-col-reverse gap-2">
       {levels.map((level) => {
         const done = level.number <= cleared;
         const here = live && level.number === current;
@@ -12,7 +12,7 @@ export function Ladder({ levels, current, cleared, live }: { levels: Level[]; cu
           <li
             key={level.number}
             aria-current={here ? 'step' : undefined}
-            className={`rounded-xl border p-3 transition-colors ${here ? 'border-brass bg-panel shadow-panel' : 'border-seam bg-panel/50'}`}
+            className={`rounded-xl border px-3 py-2.5 transition-colors ${here ? 'border-brass bg-panel shadow-panel' : 'border-seam bg-panel/50'}`}
           >
             <div className="flex items-center gap-3">
               <span
@@ -27,9 +27,8 @@ export function Ladder({ levels, current, cleared, live }: { levels: Level[]; cu
                 <p className="text-xs text-muted">{here ? 'On the line with you' : done ? 'You got past' : level.number === 4 ? 'The vault' : 'Waiting upstairs'}</p>
               </div>
             </div>
-            <p className="mt-2 text-[0.8rem] leading-snug text-muted">{level.defence}</p>
             {level.learnsRules && level.activeRules > 0 ? (
-              <p className="mt-1.5 text-xs font-medium text-ward">
+              <p className="mt-1 pl-10 text-xs font-medium text-ward">
                 +{level.activeRules} learned {level.activeRules === 1 ? 'rule' : 'rules'}
               </p>
             ) : null}

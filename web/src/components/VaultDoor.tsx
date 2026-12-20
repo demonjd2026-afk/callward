@@ -1,5 +1,5 @@
-import { useMemo, useRef } from 'react';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import type { Group, Mesh, MeshStandardMaterial } from 'three';
 import { Color, MathUtils } from 'three';
 import type { Theme } from '../theme';
@@ -19,6 +19,7 @@ export interface DoorState {
 const BRASS = new Color('#e0b04a');
 const WARD = new Color('#35c9c0');
 const ALARM = new Color('#f0525a');
+const BLACK = new Color(0x000000);
 const PALETTE: Record<Theme, { plate: string; steel: string; ambient: number }> = {
   dark: { plate: '#16294a', steel: '#5a7aa3', ambient: 0.95 },
   light: { plate: '#c3cedc', steel: '#8697ae', ambient: 1.1 },
@@ -50,7 +51,7 @@ function Ring({ level, radius, bolts, door, steel, still }: (typeof RINGS)[numbe
     const target = door.alarm ? ALARM : done ? BRASS : steel;
     m.color.lerp(target, k);
     const pulse = still ? 0.5 : 0.5 + 0.5 * Math.sin(state.clock.elapsedTime * (door.alarm ? 9 : 3));
-    m.emissive.lerp(door.alarm ? ALARM : here ? BRASS : new Color(0x000000), k);
+    m.emissive.lerp(door.alarm ? ALARM : here ? BRASS : BLACK, k);
     m.emissiveIntensity = door.alarm ? 0.3 + 0.7 * pulse : here ? 0.25 + 0.35 * pulse : 0;
   });
 
@@ -114,6 +115,12 @@ function Door({ door, theme, still }: { door: DoorState; theme: Theme; still: bo
   const root = useRef<Group>(null);
   const palette = PALETTE[theme];
   const steel = useMemo(() => new Color(palette.steel), [palette.steel]);
+  const invalidate = useThree((three) => three.invalidate);
+
+  // With motion reduced the canvas only draws on demand, so ask for a frame when the door changes.
+  useEffect(() => {
+    invalidate();
+  }, [invalidate, door.current, door.cleared, door.alarm, theme]);
 
   useFrame((state, delta) => {
     const g = root.current;
@@ -146,11 +153,8 @@ function Door({ door, theme, still }: { door: DoorState; theme: Theme; still: bo
 }
 
 /** The vault door. Each ring is a guard: the live one glows and turns, a beaten one unlocks. */
-export default function VaultDoor({ door, theme, still }: { door: DoorState; theme: Theme; still: boolean }) {
-  const label =
-    door.alarm
-      ? 'The vault door, alarm sounding'
-      : `The vault door: ${door.cleared} of 3 rings unlocked${door.current ? `, guard ${door.current} on the line` : ''}`;
+export default function VaultDoor({ door, theme, still, onLost }: { door: DoorState; theme: Theme; still: boolean; onLost: () => void }) {
+  const label = door.alarm ? 'The vault door, alarm sounding' : 'The vault door';
   return (
     <Canvas
       role="img"
@@ -159,6 +163,10 @@ export default function VaultDoor({ door, theme, still }: { door: DoorState; the
       frameloop={still ? 'demand' : 'always'}
       camera={{ position: [0, 0, 6.6], fov: 42 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'low-power' }}
+      onCreated={({ gl }) => {
+        // If the browser takes the graphics context away, fall back to the flat door.
+        gl.domElement.addEventListener('webglcontextlost', onLost, { once: true });
+      }}
     >
       <ambientLight intensity={PALETTE[theme].ambient} />
       <directionalLight position={[3, 4, 6]} intensity={2.2} />

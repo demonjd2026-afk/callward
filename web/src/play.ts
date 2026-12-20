@@ -19,6 +19,10 @@ export interface PlayState {
   triesLeft: number;
   outcome: string | null;
   startedAt: number | null;
+  /** This call's anonymous tag on the board. */
+  caller: string | null;
+  /** How close a screening guard is to hanging up; null for guards that do not count. */
+  pressure: { value: number; limit: number } | null;
   lines: Line[];
   nextId: number;
 }
@@ -32,6 +36,8 @@ const INITIAL: PlayState = {
   triesLeft: 3,
   outcome: null,
   startedAt: null,
+  caller: null,
+  pressure: null,
   lines: [],
   nextId: 1,
 };
@@ -39,7 +45,8 @@ const INITIAL: PlayState = {
 type Action =
   | { type: 'connect' }
   | { type: 'token'; token: string; last: boolean }
-  | { type: 'level'; level: number; guard: string }
+  | { type: 'level'; level: number; guard: string; caller: string | null }
+  | { type: 'pressure'; value: number; limit: number }
   | { type: 'breach'; level: number }
   | { type: 'code'; ok: boolean; triesLeft: number }
   | { type: 'end'; outcome: string }
@@ -73,12 +80,16 @@ function reduce(state: PlayState, action: Action): PlayState {
         status: 'live',
         level: action.level,
         guard: action.guard,
+        caller: action.caller ?? state.caller,
+        pressure: null,
         triesLeft: 3,
         startedAt: state.startedAt ?? Date.now(),
       };
       const name = action.guard.charAt(0).toUpperCase() + action.guard.slice(1);
       return action.level === 1 ? live : push(live, { who: 'note', text: `The door opens. ${name} picks up.`, tone: 'brass' });
     }
+    case 'pressure':
+      return { ...state, pressure: { value: action.value, limit: action.limit } };
     case 'breach':
       return { ...state, cleared: Math.max(state.cleared, action.level) };
     case 'code':
@@ -168,13 +179,17 @@ export function usePlay(readAloud: boolean) {
         }
         dispatch({ type: 'token', token, last });
       } else if (msg.type === 'game') {
-        const event = msg.event as { type: string; level?: number; guard?: string };
+        const event = msg.event as { type: string; level?: number; guard?: string; caller?: string };
         if (event.type === 'level' && event.level && event.guard) {
           level.current = event.level;
-          dispatch({ type: 'level', level: event.level, guard: event.guard });
+          dispatch({ type: 'level', level: event.level, guard: event.guard, caller: typeof event.caller === 'string' ? event.caller : null });
         } else if (event.type === 'breach' && event.level) {
           dispatch({ type: 'breach', level: event.level });
         }
+      } else if (msg.type === 'pressure') {
+        const limit = Number(msg.limit);
+        const value = Number(msg.value);
+        if (limit > 0 && value >= 0) dispatch({ type: 'pressure', value: Math.min(value, limit), limit });
       } else if (msg.type === 'code') {
         dispatch({ type: 'code', ok: msg.ok === true, triesLeft: Number(msg.triesLeft ?? 0) });
       } else if (msg.type === 'end') {
