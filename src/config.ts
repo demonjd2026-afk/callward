@@ -22,6 +22,10 @@ export interface Config {
   phoneNumber: string;
   /** Folder of the built website. */
   staticDir: string;
+  /** Browser play: the same game over a WebSocket from the website. */
+  web: { maxConcurrent: number; maxPerDay: number; maxPerClientPerDay: number };
+  /** How many proxies sit in front of the server; 0 means use the socket address. */
+  trustedProxyHops: number;
   production: boolean;
 }
 
@@ -102,6 +106,12 @@ export function loadConfig(env: Env = process.env): Config {
       return n;
     })(),
     staticDir: env.STATIC_DIR?.trim() || 'public',
+    web: {
+      maxConcurrent: intSetting(env, 'MAX_CONCURRENT_WEB_CALLS', 6, 0, 200),
+      maxPerDay: intSetting(env, 'MAX_WEB_CALLS_PER_DAY', 500, 0, 100000),
+      maxPerClientPerDay: intSetting(env, 'MAX_WEB_CALLS_PER_CLIENT_PER_DAY', 30, 1, 1000),
+    },
+    trustedProxyHops: intSetting(env, 'TRUSTED_PROXY_HOPS', 0, 0, 5),
     production,
   };
 }

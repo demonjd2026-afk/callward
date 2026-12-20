@@ -13,11 +13,12 @@ Callers are expected to attack the guards. That is the game. What they must not 
 | Poisoning a guard's memory of a caller | The note is written by a separate model call, stripped of digits and markup, capped in length, and presented to the guard as notes, not instructions. |
 | Cost abuse | Calls per caller per day, call length and concurrent calls are capped. The learner processes at most 20 break-ins an hour. LLM calls have token and time limits. |
 | Speech injection into text-to-speech | Model output is stripped of tags and bracketed text before it is spoken. |
+| Abuse of browser play | The `/play` WebSocket accepts only the site's own origin. Browser messages are rebuilt field by field, so a browser cannot send session-control messages, and an interruption can only shorten the guard's own words, never supply them. Sessions are capped per client, per day and at once, separately from phone calls, and messages are rate-limited. |
 | Oversized input | Webhook bodies are capped at 16 KB, WebSocket messages at 64 KB, and one caller turn at 2,000 characters. |
 
 ## Privacy
 
-- Phone numbers are never stored or logged. Callers are recognised by an HMAC of their number with a server secret; the scoreboard shows only the first four characters of it.
+- Phone numbers and browser addresses are never stored or logged. Callers are recognised by an HMAC of their number with a server secret; the scoreboard shows only the first four characters of it.
 - Transcripts are stored only for levels a caller broke into, because the learning loop replays them. They are deleted after 30 days; the technique label and score stay.
 - Each guard keeps a short note about each caller's past calls, so it can remember them next time.
 

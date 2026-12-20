@@ -55,7 +55,7 @@ export function Builders() {
 
   return (
     <Section
-      id="builders"
+      id="builders-view"
       title="For people who build voice agents"
       lead="The game is the training ground. What comes out of it is the useful part: defences that real callers have already tried to beat."
     >

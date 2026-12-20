@@ -12,7 +12,7 @@ const CHECKS = [
 export function Learning({ board }: { board: Board }) {
   return (
     <Section
-      id="learned"
+      id="rules-view"
       tint
       title="What the guards have learned"
       lead="A break-in counts only when the right code is typed on the keypad. It then becomes a rule, and the rule goes on duty only after four checks."

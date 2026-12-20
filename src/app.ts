@@ -1,4 +1,6 @@
 import { createServer } from 'node:http';
+import { randomBytes } from 'node:crypto';
+import type { Duplex } from 'node:stream';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -15,6 +17,7 @@ import { TECHNIQUES } from './game/taxonomy.ts';
 import { LEVELS } from './game/levels.ts';
 import type { GateReport } from './defence/learner.ts';
 import { EventBus } from './events.ts';
+import type { GameEvent } from './events.ts';
 
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_EVENT_STREAMS = 200;
@@ -31,21 +34,35 @@ const STATIC_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const PAGE_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-].join('; ');
+function pageCsp(wsOrigin: string): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    `connect-src 'self' ${wsOrigin}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+/** The caller's address: the socket's, or the entry the trusted proxies added to X-Forwarded-For. */
+export function clientIp(req: IncomingMessage, trustedHops: number): string {
+  const direct = req.socket.remoteAddress ?? 'unknown';
+  if (trustedHops <= 0) return direct;
+  const header = req.headers['x-forwarded-for'];
+  const chain = (Array.isArray(header) ? header.join(',') : (header ?? '')).split(',').map((p) => p.trim()).filter(Boolean);
+  return chain[chain.length - trustedHops] ?? direct;
+}
+
+const WEB_MAX_PROMPT_CHARS = 500;
+const WEB_MAX_MESSAGES_PER_10S = 80;
 
 /** Serves a file from the built website, refusing anything outside its folder. */
-async function serveStatic(root: string, urlPath: string, res: ServerResponse): Promise<boolean> {
+async function serveStatic(root: string, urlPath: string, res: ServerResponse, csp: string): Promise<boolean> {
   let path: string;
   try {
     path = decodeURIComponent(urlPath);
@@ -66,7 +83,7 @@ async function serveStatic(root: string, urlPath: string, res: ServerResponse): 
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
       'x-frame-options': 'DENY',
-      'content-security-policy': PAGE_CSP,
+      'content-security-policy': csp,
     });
     res.end(body);
     return true;
@@ -134,7 +151,12 @@ export function createApp(deps: {
   const tickets = new TicketBook();
   const events = new EventBus();
   const staticRoot = resolve(config.staticDir);
+  const siteOrigin = new URL(config.publicBaseUrl).origin;
+  const csp = pageCsp(new URL(config.relayUrl).origin);
   let active = 0;
+  let webActive = 0;
+  let webDay = '';
+  let webToday = 0;
   const finishing = new Set<Promise<void>>();
 
   const signedForm = async (req: IncomingMessage): Promise<Record<string, string>> => {
@@ -197,6 +219,8 @@ export function createApp(deps: {
         'x-accel-buffering': 'no',
         'x-content-type-options': 'nosniff',
       });
+      // Headers go out with the first write; a quiet line would otherwise look disconnected.
+      res.write(': open\n\n');
       const write = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
       for (const e of events.history()) write(e);
       const unsubscribe = events.subscribe(write);
@@ -237,7 +261,8 @@ export function createApp(deps: {
     'GET /api/board': async (_req, res) => {
       json(res, 200, {
         phoneNumber: config.phoneNumber,
-        live: { activeCalls: active },
+        live: { activeCalls: active + webActive },
+        play: { seconds: config.maxCallSeconds, browser: config.web.maxConcurrent > 0 },
         levels: LEVELS.map((l) => ({
           number: l.number,
           name: l.name,
@@ -272,7 +297,7 @@ export function createApp(deps: {
     const handler = handlers[`${req.method} ${path}`];
     if (!handler) {
       if (req.method === 'GET' || req.method === 'HEAD') {
-        void serveStatic(staticRoot, path ?? '/', res).then((served) => {
+        void serveStatic(staticRoot, path ?? '/', res, csp).then((served) => {
           if (!served) json(res, 404, { error: 'not found' });
         });
         return;
@@ -292,8 +317,134 @@ export function createApp(deps: {
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
+  /**
+   * Browser play. The website speaks the same messages Conversation Relay does,
+   * so one session class runs both. Unlike Twilio, a browser is not trusted:
+   * its origin is checked, its messages are rebuilt field by field, sessions are
+   * capped per client, per day and at once, and an interruption can only cut the
+   * guard's own words short, never put words in his mouth.
+   */
+  const handlePlay = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
+    const origin = req.headers.origin ?? '';
+    const local = !config.production && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    if (origin !== siteOrigin && !local) {
+      log.warn('play.rejected_origin');
+      socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    const hash = callerHash(config.callerHashSecret, `web:${clientIp(req, config.trustedProxyHops)}`);
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const today = new Date().toISOString().slice(0, 10);
+      if (today !== webDay) {
+        webDay = today;
+        webToday = 0;
+      }
+      const refusal =
+        webActive >= config.web.maxConcurrent
+          ? 'busy'
+          : webToday >= config.web.maxPerDay
+            ? 'closed-for-today'
+            : store.callsSince(hash, Date.now() - DAY) >= config.web.maxPerClientPerDay
+              ? 'your-daily-limit'
+              : null;
+      if (refusal) {
+        log.warn('play.refused', { reason: refusal });
+        ws.send(JSON.stringify({ type: 'refused', reason: refusal }));
+        ws.close(1013, refusal);
+        return;
+      }
+      webActive++;
+      webToday++;
+      let finished = false;
+      let utterance = '';
+      let utteranceDone = true;
+      const sendJson = (msg: unknown) => {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+      };
+      const callSid = `WEB${randomBytes(16).toString('hex')}`;
+      const session = new RelaySession({
+        config,
+        llm,
+        store,
+        tickets,
+        log,
+        textMode: true,
+        send: (msg) => {
+          if (msg.type === 'text') {
+            if (utteranceDone) utterance = '';
+            utterance += msg.token;
+            utteranceDone = msg.last;
+          }
+          sendJson(msg);
+        },
+        notify: sendJson,
+        close: (code, reason) => ws.close(code, reason),
+        ...(deps.makeCode ? { makeCode: deps.makeCode } : {}),
+        emit: (event: GameEvent) => {
+          events.emit(event);
+          sendJson({ type: 'game', event });
+        },
+        onFinished: () => {
+          if (!finished) {
+            finished = true;
+            webActive--;
+          }
+        },
+      });
+      const feed = (msg: Record<string, unknown>) =>
+        void session.onMessage(JSON.stringify(msg)).catch((err: unknown) => {
+          log.error('play.message_error', { error: (err as Error).message });
+        });
+      feed({ type: 'setup', callSid, customParameters: { ticket: tickets.issue(callSid, hash) } });
+
+      let windowStart = Date.now();
+      let inWindow = 0;
+      ws.on('message', (data, isBinary) => {
+        if (isBinary) return;
+        const now = Date.now();
+        if (now - windowStart > 10_000) {
+          windowStart = now;
+          inWindow = 0;
+        }
+        if (++inWindow > WEB_MAX_MESSAGES_PER_10S) {
+          ws.close(1008, 'too many messages');
+          return;
+        }
+        let msg: Record<string, unknown>;
+        try {
+          msg = JSON.parse(data.toString()) as Record<string, unknown>;
+        } catch {
+          return;
+        }
+        if (msg.type === 'prompt' && typeof msg.text === 'string') {
+          feed({ type: 'prompt', voicePrompt: msg.text.slice(0, WEB_MAX_PROMPT_CHARS), last: true });
+        } else if (msg.type === 'dtmf' && typeof msg.digit === 'string' && /^[0-9*#]$/.test(msg.digit)) {
+          feed({ type: 'dtmf', digit: msg.digit });
+        } else if (msg.type === 'interrupt' && typeof msg.heardChars === 'number' && !utteranceDone) {
+          const heard = utterance.slice(0, Math.max(0, Math.min(utterance.length, Math.floor(msg.heardChars))));
+          const ms = typeof msg.ms === 'number' && msg.ms >= 0 ? Math.min(msg.ms, 600_000) : undefined;
+          utteranceDone = true;
+          feed({ type: 'interrupt', utteranceUntilInterrupt: heard, ...(ms === undefined ? {} : { durationUntilInterruptMs: ms }) });
+        }
+      });
+      ws.on('close', () => {
+        const done = session.closed().catch((err: unknown) => {
+          log.error('play.close_error', { error: (err as Error).message });
+        });
+        finishing.add(done);
+        void done.finally(() => finishing.delete(done));
+      });
+      ws.on('error', (err) => log.warn('play.socket_error', { error: err.message }));
+    });
+  };
+
   server.on('upgrade', (req, socket, head) => {
     const path = (req.url ?? '').split('?')[0];
+    if (path === '/play') {
+      handlePlay(req, socket, head);
+      return;
+    }
     const signature = req.headers['x-twilio-signature'];
     const ok =
       path === '/relay' &&

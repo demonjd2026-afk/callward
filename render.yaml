@@ -21,6 +21,9 @@ services:
         value: anthropic
       - key: PUBLIC_PHONE_NUMBER
         value: "+16605382858"
+      # Render's proxy adds the visitor's address to X-Forwarded-For. Check after the first deploy.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
       - key: CALLER_HASH_SECRET
         generateValue: true
       # Asked for once, when the Blueprint is created:

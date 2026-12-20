@@ -17,18 +17,18 @@ export function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={tint ? 'border-y border-seam bg-panel/60' : ''}>
-      <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
+    <section id={id} aria-labelledby={`${id}-title`} data-tint={tint}>
+      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 lg:py-14">
         <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
           <div className="max-w-2xl">
-            <h2 id={`${id}-title`} className="font-display text-3xl font-bold tracking-tight sm:text-[2.6rem] sm:leading-[1.05]">
+            <h2 id={`${id}-title`} className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
               {title}
             </h2>
-            <p className="mt-4 text-lg leading-relaxed text-muted">{lead}</p>
+            <p className="mt-3 leading-relaxed text-muted">{lead}</p>
           </div>
           {aside}
         </div>
-        <div className="mt-12">{children}</div>
+        <div className="mt-8">{children}</div>
       </div>
     </section>
   );

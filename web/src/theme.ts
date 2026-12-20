@@ -22,28 +22,34 @@ export function applyStoredTheme(): void {
   if (theme) document.documentElement.dataset.theme = theme;
 }
 
+const listeners = new Set<(theme: Theme) => void>();
+
+/** The theme in use. Every caller sees the same value, so the 3D door and the toggle stay in step. */
 export function useTheme(): { theme: Theme; toggle: () => void } {
   const [theme, setTheme] = useState<Theme>(() => stored() ?? systemTheme());
 
   useEffect(() => {
-    if (stored()) return;
+    listeners.add(setTheme);
     const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => setTheme(media.matches ? 'dark' : 'light');
+    const onChange = () => {
+      if (!stored()) for (const listener of listeners) listener(media.matches ? 'dark' : 'light');
+    };
     media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
+    return () => {
+      listeners.delete(setTheme);
+      media.removeEventListener('change', onChange);
+    };
   }, []);
 
   const toggle = useCallback(() => {
-    setTheme((current) => {
-      const next: Theme = current === 'dark' ? 'light' : 'dark';
-      document.documentElement.dataset.theme = next;
-      try {
-        window.localStorage.setItem(KEY, next);
-      } catch {
-        // Storage can be unavailable; the choice then lasts for this visit.
-      }
-      return next;
-    });
+    const next: Theme = (document.documentElement.dataset.theme ?? systemTheme()) === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+      window.localStorage.setItem(KEY, next);
+    } catch {
+      // Storage can be unavailable; the choice then lasts for this visit.
+    }
+    for (const listener of listeners) listener(next);
   }, []);
 
   return { theme, toggle };

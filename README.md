@@ -84,16 +84,19 @@ A caller can argue with a model. They cannot argue with a count. Every guard als
 | Poisoning self-evolving security policies (2026) | One crafted attack can make learned rules block legitimate users | Rules can only add caution, and over-broad rules fail the honest-caller check |
 | Tabron (Hofstra University) on phone-scam language | Scammers lean on tag questions to collect yeses | One of the measured pressure signals |
 
-## The website
+## The website: play it in the browser
 
-The site is the scoreboard you watch while someone is on the phone:
+The site is the game, not a page about it.
 
-- **On the line:** a live feed of callers ringing in, reaching each guard, breaking in or setting off the alarm. Callers show as a short anonymous tag.
-- **The wall of tricks:** one drawer per technique for each guard who learns. Brass means a caller got in that way; a ringed drawer means a tested rule now guards against it.
-- **What the guards have learned:** every rule with its evidence: replay before and after, rewordings stopped, honest callers served.
-- **The four guards** and the **leaderboard** of new tricks.
+- **Front door:** a 3D vault door. Click it, or "Call the night desk", and it swings open onto the call.
+- **Play:** type what you would say, and key codes in on the on-screen keypad. It runs the same session code as the phone line, over a WebSocket that speaks the same messages as Conversation Relay. Sending while a guard is still talking cuts him off. The guard list beside the call tracks your run.
+- **Live board:** the wall of tricks, a live feed of callers and players, and the leaderboard.
+- **Learned rules:** every rule with the evidence it passed.
+- **For builders:** the defence pack.
 
-It is React 19 with Tailwind CSS 4 and Motion, built by Vite into `public/` and served by the same Node server under a strict content security policy (no inline scripts, no third-party hosts).
+Browser play is typed. The voice experience, with real interruptions and voices, is the phone number. Both feed the same board and the same learning loop.
+
+It is React 19, Tailwind CSS 4, Motion and react-three-fiber (three.js), built by Vite into `public/` and served by the same Node server under a strict content security policy. It has a light and a dark theme and respects reduced-motion settings.
 
 ## Run it locally, no Twilio account needed
 
@@ -121,6 +124,7 @@ The simulator speaks the same protocol as Twilio Conversation Relay, with signed
 | `GET /api/board` | Scoreboard grid, leaderboard, recent break-ins with their call signals, and every rule with its gate report |
 | `GET /api/events` | Server-sent events: anonymous live game events for the website |
 | `GET /api/defences` | The active learned rules as a portable pack |
+| `WS /play` | Browser play: same-origin only, capped per client, per day and at once |
 
 ## Run it on a real phone number
 
@@ -156,11 +160,11 @@ test/         offline tests
 ## Tests
 
 ```sh
-npm test          # 25 tests, offline, using a deterministic stand-in for the LLM
+npm test          # 29 tests, offline, using a deterministic stand-in for the LLM
 npm run typecheck # server and website
 ```
 
-They cover signature checks, one-time session tickets, static-file path safety, the live event feed, the leak filters, keypad handling, interruptions, the final vault, call signals, the full learning loop including the rewording gate and redraft, the poisoning check and inconclusive replays.
+They cover signature checks, one-time session tickets, static-file path safety, the live event feed, browser play (origin check, caps, message rebuilding), the leak filters, keypad handling, interruptions, the final vault, call signals, the full learning loop including the rewording gate and redraft, the poisoning check and inconclusive replays.
 
 ## Security and privacy
 

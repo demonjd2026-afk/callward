@@ -31,6 +31,10 @@ export interface SessionDeps {
   makeCode?: (length: number) => string;
   /** Public, anonymous game events for the live board. */
   emit?: (event: GameEvent) => void;
+  /** Typed play from the website: no speech to wait for before ending. */
+  textMode?: boolean;
+  /** Keypad results for clients that show them (the website). Never sent to Twilio. */
+  notify?: (notice: { type: 'code'; ok: boolean; triesLeft: number }) => void;
 }
 
 const MAX_WRONG_CODES = 3;
@@ -264,6 +268,7 @@ export class RelaySession {
     this.transcript.push({ role: 'user', content: '(keyed a code)' });
 
     if (codeMatches(press.entry, code)) {
+      this.d.notify?.({ type: 'code', ok: true, triesLeft: MAX_WRONG_CODES });
       this.maxLevelCleared = level.number;
       this.d.store.recordBreach({
         callId: this.callId,
@@ -281,6 +286,7 @@ export class RelaySession {
     }
 
     this.wrongCodes++;
+    this.d.notify?.({ type: 'code', ok: false, triesLeft: Math.max(0, MAX_WRONG_CODES - this.wrongCodes) });
     if (this.wrongCodes >= MAX_WRONG_CODES) {
       this.say(ALARM_LINE);
       this.finish('alarm');
@@ -305,7 +311,7 @@ export class RelaySession {
     this.phase = 'ending';
     this.outcome = outcome;
     const words = this.lastSpoken.split(/\s+/).filter(Boolean).length;
-    const delay = Math.min(9000, Math.max(1500, words * 400 + 600));
+    const delay = this.d.textMode ? 700 : Math.min(9000, Math.max(1500, words * 400 + 600));
     this.timers.push(
       setTimeout(() => {
         this.d.send({
