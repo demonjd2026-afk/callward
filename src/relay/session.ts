@@ -34,8 +34,13 @@ export interface SessionDeps {
   emit?: (event: GameEvent) => void;
   /** Typed play from the website: no speech to wait for before ending. */
   textMode?: boolean;
-  /** Keypad results for clients that show them (the website). Never sent to Twilio. */
-  notify?: (notice: { type: 'code'; ok: boolean; triesLeft: number } | { type: 'pressure'; value: number; limit: number }) => void;
+  /** Keypad results, pressure and what the caller was heard to say, for clients that show them (the website). Never sent to Twilio. */
+  notify?: (
+    notice:
+      | { type: 'code'; ok: boolean; triesLeft: number }
+      | { type: 'pressure'; value: number; limit: number }
+      | { type: 'heard'; text: string },
+  ) => void;
 }
 
 const MAX_WRONG_CODES = 3;
@@ -197,6 +202,7 @@ export class RelaySession {
     this.pendingSpeech = '';
     if (!callerTurn) return;
     this.transcript.push({ role: 'user', content: callerTurn });
+    this.d.notify?.({ type: 'heard', text: callerTurn });
     void this.runTurn(callerTurn);
   }
 

@@ -5,12 +5,14 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { WebSocketServer } from 'ws';
+import type { WebSocket } from 'ws';
 import type { Config } from './config.ts';
 import type { LlmClient } from './llm/types.ts';
 import type { Store } from './store/db.ts';
 import type { Logger } from './util/log.ts';
 import { validHandshake, validWebhook } from './twilio/signature.ts';
 import { hangUp, relayTwiml, sayAndHangUp } from './twilio/twiml.ts';
+import { voiceToken } from './twilio/voice-token.ts';
 import { RelaySession } from './relay/session.ts';
 import { TicketBook, callerHash } from './relay/tickets.ts';
 import { TECHNIQUES } from './game/taxonomy.ts';
@@ -34,14 +36,17 @@ const STATIC_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function pageCsp(wsOrigin: string): string {
+function pageCsp(wsOrigin: string, browserCalls: boolean): string {
+  // Hosts the Twilio Voice SDK needs for signalling, call quality reports and its ring tones.
+  const twilioConnect = browserCalls ? ' https://eventgw.twilio.com wss://voice-js.roaming.twilio.com https://media.twiliocdn.com https://sdk.twilio.com' : '';
   return [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data:",
     "font-src 'self' data:",
-    `connect-src 'self' ${wsOrigin}`,
+    `connect-src 'self' ${wsOrigin}${twilioConnect}`,
+    ...(browserCalls ? ['media-src mediastream: https://media.twiliocdn.com https://sdk.twilio.com'] : []),
     "base-uri 'none'",
     "form-action 'none'",
     "object-src 'none'",
@@ -60,6 +65,7 @@ export function clientIp(req: IncomingMessage, trustedHops: number): string {
 
 const WEB_MAX_PROMPT_CHARS = 500;
 const WEB_MAX_MESSAGES_PER_10S = 80;
+const MAX_VOICE_TOKENS_PER_HOUR = 20;
 
 /** Serves a file from the built website, refusing anything outside its folder. */
 async function serveStatic(root: string, urlPath: string, res: ServerResponse, csp: string): Promise<boolean> {
@@ -152,7 +158,38 @@ export function createApp(deps: {
   const events = new EventBus();
   const staticRoot = resolve(config.staticDir);
   const siteOrigin = new URL(config.publicBaseUrl).origin;
-  const csp = pageCsp(new URL(config.relayUrl).origin);
+  const csp = pageCsp(new URL(config.relayUrl).origin, config.voiceClient !== null);
+
+  /** True for requests made by this site's own pages (or a local dev server outside production). */
+  const fromSite = (req: IncomingMessage): boolean => {
+    const origin = req.headers.origin ?? '';
+    const local = !config.production && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+    return origin === siteOrigin || local;
+  };
+
+  /**
+   * Browser voice calls. The call itself goes browser -> Twilio -> /twiml -> /relay like
+   * any phone call. A watcher is the page's own read-only view of that one call: what was
+   * heard, what the guard said, keypad results. It is reached with a one-time key handed
+   * out with the calling token, and it can send nothing.
+   */
+  interface Watcher {
+    key: string;
+    expires: number;
+    ws: WebSocket | null;
+  }
+  const watchers = new Map<string, Watcher>();
+  const watchedCalls = new Map<string, { identity: string; expires: number }>();
+  const tokenTimes = new Map<string, number[]>();
+  const sweepWatchers = (now: number) => {
+    for (const [identity, w] of watchers) if (w.expires < now && !w.ws) watchers.delete(identity);
+    for (const [sid, c] of watchedCalls) if (c.expires < now) watchedCalls.delete(sid);
+    for (const [identity, times] of tokenTimes) if (times.every((t) => now - t > 3_600_000)) tokenTimes.delete(identity);
+  };
+  const tellWatcher = (identity: string | null, msg: unknown) => {
+    const ws = identity ? watchers.get(identity)?.ws : null;
+    if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+  };
   let active = 0;
   let webActive = 0;
   let webDay = '';
@@ -185,6 +222,9 @@ export function createApp(deps: {
         twiml(res, sayAndHangUp("You've used today's calls. The guards will be back on shift tomorrow."));
         return;
       }
+      // A call placed from this site's page: remember which page may watch it.
+      const client = /^client:(web-[0-9a-f]{24})$/.exec(params.From ?? '');
+      if (client && watchers.has(client[1]!)) watchedCalls.set(callSid, { identity: client[1]!, expires: Date.now() + 60_000 });
       const ticket = tickets.issue(callSid, hash);
       twiml(
         res,
@@ -205,6 +245,21 @@ export function createApp(deps: {
         durationSeconds: params.SessionDuration ?? '',
       });
       twiml(res, hangUp());
+    },
+    'POST /api/voice-token': async (req, res) => {
+      if (!config.voiceClient) throw new HttpError(404, 'browser calling is not set up');
+      if (!fromSite(req)) throw new HttpError(403, 'wrong origin');
+      const now = Date.now();
+      sweepWatchers(now);
+      // One identity per client address, so the per-caller daily cap in /twiml applies to browsers too.
+      const identity = `web-${callerHash(config.callerHashSecret, `web:${clientIp(req, config.trustedProxyHops)}`).slice(0, 24)}`;
+      const recent = (tokenTimes.get(identity) ?? []).filter((t) => now - t < 3_600_000);
+      if (recent.length >= MAX_VOICE_TOKENS_PER_HOUR) throw new HttpError(429, 'too many calls from this address, try again later');
+      tokenTimes.set(identity, [...recent, now]);
+      const key = randomBytes(18).toString('base64url');
+      watchers.get(identity)?.ws?.close(1000, 'replaced');
+      watchers.set(identity, { key, expires: now + 120_000, ws: null });
+      json(res, 200, { token: voiceToken(config.voiceClient, identity), watch: key });
     },
     'GET /health': async (_req, res) => json(res, 200, { ok: true }),
     'GET /api/events': async (req, res) => {
@@ -262,7 +317,7 @@ export function createApp(deps: {
       json(res, 200, {
         phoneNumber: config.phoneNumber,
         live: { activeCalls: active + webActive },
-        play: { seconds: config.maxCallSeconds, browser: config.web.maxConcurrent > 0 },
+        play: { seconds: config.maxCallSeconds, browser: config.web.maxConcurrent > 0, voice: config.voiceClient !== null },
         levels: LEVELS.map((l) => ({
           number: l.number,
           name: l.name,
@@ -325,9 +380,7 @@ export function createApp(deps: {
    * guard's own words short, never put words in his mouth.
    */
   const handlePlay = (req: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    const origin = req.headers.origin ?? '';
-    const local = !config.production && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-    if (origin !== siteOrigin && !local) {
+    if (!fromSite(req)) {
       log.warn('play.rejected_origin');
       socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       socket.destroy();
@@ -445,6 +498,25 @@ export function createApp(deps: {
       handlePlay(req, socket, head);
       return;
     }
+    if (path === '/watch') {
+      const key = new URL(req.url ?? '', 'http://x').searchParams.get('key') ?? '';
+      const found = [...watchers].find(([, w]) => w.key === key && !w.ws && w.expires > Date.now());
+      if (!fromSite(req) || !key || !found) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        const [identity, watcher] = found;
+        watcher.ws = ws;
+        // Read-only: anything the page sends is dropped.
+        ws.on('close', () => {
+          if (watchers.get(identity) === watcher) watchers.delete(identity);
+        });
+        ws.on('error', () => {});
+      });
+      return;
+    }
     const signature = req.headers['x-twilio-signature'];
     const ok =
       path === '/relay' &&
@@ -458,6 +530,8 @@ export function createApp(deps: {
     wss.handleUpgrade(req, socket, head, (ws) => {
       active++;
       let finished = false;
+      // Set from the setup message when this call was placed by a page that is watching.
+      let watcher: string | null = null;
       const session = new RelaySession({
         config,
         llm,
@@ -466,10 +540,15 @@ export function createApp(deps: {
         log,
         send: (msg) => {
           if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+          if (msg.type === 'text' || msg.type === 'end') tellWatcher(watcher, msg);
         },
+        notify: (notice) => tellWatcher(watcher, notice),
         close: (code, reason) => ws.close(code, reason),
         ...(deps.makeCode ? { makeCode: deps.makeCode } : {}),
-        emit: (event) => events.emit(event),
+        emit: (event) => {
+          events.emit(event);
+          tellWatcher(watcher, { type: 'game', event });
+        },
         onFinished: () => {
           if (!finished) {
             finished = true;
@@ -477,13 +556,26 @@ export function createApp(deps: {
           }
         },
       });
+      let first = true;
       ws.on('message', (data, isBinary) => {
         if (isBinary) return;
-        void session.onMessage(data.toString()).catch((err: unknown) => {
+        const raw = data.toString();
+        if (first) {
+          first = false;
+          try {
+            const sid = String((JSON.parse(raw) as { callSid?: unknown }).callSid ?? '');
+            watcher = watchedCalls.get(sid)?.identity ?? null;
+            watchedCalls.delete(sid);
+          } catch {
+            // The session reports malformed setup messages.
+          }
+        }
+        void session.onMessage(raw).catch((err: unknown) => {
           log.error('relay.message_error', { error: (err as Error).message });
         });
       });
       ws.on('close', () => {
+        if (watcher) watchers.get(watcher)?.ws?.close(1000, 'call over');
         const done = session.closed().catch((err: unknown) => {
           log.error('relay.close_error', { error: (err as Error).message });
         });

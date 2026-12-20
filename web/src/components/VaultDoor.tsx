@@ -16,13 +16,13 @@ export interface DoorState {
   zoom?: boolean;
 }
 
-const BRASS = new Color('#e2b13c');
-const WARD = new Color('#5cc8e8');
+const BRASS = new Color('#f0b545');
+const WARD = new Color('#9b8cff');
 const ALARM = new Color('#f0525a');
 const BLACK = new Color(0x000000);
 const PALETTE: Record<Theme, { plate: string; steel: string; ambient: number }> = {
-  dark: { plate: '#12302a', steel: '#5f8a7c', ambient: 0.95 },
-  light: { plate: '#c2d0c8', steel: '#84a094', ambient: 1.1 },
+  dark: { plate: '#1b1a2c', steel: '#6d6a94', ambient: 0.95 },
+  light: { plate: '#cfccdf', steel: '#8d89ad', ambient: 1.1 },
 };
 
 /** Outer ring is the first guard; the rings close in on the hub, which is the vault itself. */
@@ -93,7 +93,7 @@ function Hub({ door, steel, still }: { door: DoorState; steel: Color; still: boo
       </mesh>
       <mesh ref={core} position={[0, 0, 0.13]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.26, 0.26, 0.08, 48]} />
-        <meshStandardMaterial color="#0b2620" metalness={0.4} roughness={0.4} />
+        <meshStandardMaterial color="#15132a" metalness={0.4} roughness={0.4} />
       </mesh>
       <group ref={wheel} position={[0, 0, 0.2]}>
         {[0, 1, 2].map((i) => (
@@ -170,8 +170,8 @@ export default function VaultDoor({ door, theme, still, onLost }: { door: DoorSt
     >
       <ambientLight intensity={PALETTE[theme].ambient} />
       <directionalLight position={[3, 4, 6]} intensity={2.2} />
-      <pointLight position={[-3.5, -2, 3]} intensity={30} color="#e2b13c" />
-      <pointLight position={[3, -3, 2.5]} intensity={14} color="#5cc8e8" />
+      <pointLight position={[-3.5, -2, 3]} intensity={30} color="#f0b545" />
+      <pointLight position={[3, -3, 2.5]} intensity={14} color="#9b8cff" />
       <Door door={door} theme={theme} still={still} />
     </Canvas>
   );

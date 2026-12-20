@@ -39,7 +39,7 @@ export interface Rule {
 export interface Board {
   phoneNumber: string;
   live: { activeCalls: number };
-  play: { seconds: number; browser: boolean };
+  play: { seconds: number; browser: boolean; voice: boolean };
   levels: Level[];
   techniques: string[];
   archive: Cell[];

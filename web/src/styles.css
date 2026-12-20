@@ -5,8 +5,9 @@
 
 /*
  * Two shifts at the same vault.
- * Day shift (light): the banking hall, pale banknote green and dark ink.
- * Night shift (dark): the vault at 3 a.m., deep green steel and brass.
+ * Night shift (dark): near-black with the faintest violet tint, hairline edges, and gold.
+ * Day shift (light): the same ink on pale paper.
+ * Gold is the vault and every break-in; violet is the machine learning from it.
  *
  * ground  page background        panel   raised surface
  * well    recessed surface       seam    hairlines and borders
@@ -17,62 +18,62 @@
  */
 :root {
   color-scheme: light;
-  --c-ground: #e9efe9;
+  --c-ground: #f1f0f6;
   --c-panel: #ffffff;
-  --c-well: #e1e8e2;
-  --c-seam: #c6d2c9;
-  --c-muted: #4f6259;
-  --c-text: #0c1f18;
-  --c-brass: #8a5d00;
-  --c-brass-fill: #e2b13c;
-  --c-on-brass: #0c1f18;
-  --c-ward: #0a6c8f;
-  --c-alarm: #c0313a;
-  --c-glow: rgb(226 177 60 / 0.26);
-  --c-shadow: 0 1px 2px rgb(12 31 24 / 0.06), 0 12px 32px -12px rgb(12 31 24 / 0.18);
-  --c-ground-hi: #f4f7f3;
-  --c-glow-2: rgb(11 110 87 / 0.13);
-  --c-line: rgb(12 31 24 / 0.035);
+  --c-well: #e9e7f1;
+  --c-seam: #d6d3e3;
+  --c-muted: #5c5870;
+  --c-text: #14121d;
+  --c-brass: #8f5c00;
+  --c-brass-fill: #f0b545;
+  --c-on-brass: #1a1406;
+  --c-ward: #5a44d6;
+  --c-alarm: #c7283b;
+  --c-glow: rgb(240 181 69 / 0.26);
+  --c-shadow: 0 1px 2px rgb(20 18 29 / 0.06), 0 12px 32px -12px rgb(20 18 29 / 0.18);
+  --c-ground-hi: #f8f7fb;
+  --c-glow-2: rgb(90 68 214 / 0.12);
+  --c-line: rgb(20 18 29 / 0.035);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --c-ground: #07100d;
-    --c-panel: #0f1e19;
-    --c-well: #050c0a;
-    --c-seam: #223a31;
-    --c-muted: #8fa69b;
-    --c-text: #ecf3ee;
-    --c-brass: #e9bd55;
-    --c-brass-fill: #e2b13c;
-    --c-on-brass: #0c1f18;
-    --c-ward: #5cc8e8;
-    --c-alarm: #f4666c;
-    --c-glow: rgb(226 177 60 / 0.13);
-    --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.65);
-    --c-ground-hi: #0d1d17;
-    --c-glow-2: rgb(31 122 92 / 0.24);
-    --c-line: rgb(236 243 238 / 0.03);
+    --c-ground: #08080d;
+    --c-panel: #111119;
+    --c-well: #050508;
+    --c-seam: #262633;
+    --c-muted: #9a98ae;
+    --c-text: #f2f1f7;
+    --c-brass: #f5bd52;
+    --c-brass-fill: #f0b545;
+    --c-on-brass: #1a1406;
+    --c-ward: #9b8cff;
+    --c-alarm: #ff6170;
+    --c-glow: rgb(240 181 69 / 0.13);
+    --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.7);
+    --c-ground-hi: #0e0e16;
+    --c-glow-2: rgb(113 96 255 / 0.2);
+    --c-line: rgb(242 241 247 / 0.028);
   }
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-ground: #07100d;
-  --c-panel: #0f1e19;
-  --c-well: #050c0a;
-  --c-seam: #223a31;
-  --c-muted: #8fa69b;
-  --c-text: #ecf3ee;
-  --c-brass: #e9bd55;
-  --c-brass-fill: #e2b13c;
-  --c-on-brass: #0c1f18;
-  --c-ward: #5cc8e8;
-  --c-alarm: #f4666c;
-  --c-glow: rgb(226 177 60 / 0.13);
-  --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.65);
-  --c-ground-hi: #0d1d17;
-  --c-glow-2: rgb(31 122 92 / 0.24);
-  --c-line: rgb(236 243 238 / 0.03);
+  --c-ground: #08080d;
+  --c-panel: #111119;
+  --c-well: #050508;
+  --c-seam: #262633;
+  --c-muted: #9a98ae;
+  --c-text: #f2f1f7;
+  --c-brass: #f5bd52;
+  --c-brass-fill: #f0b545;
+  --c-on-brass: #1a1406;
+  --c-ward: #9b8cff;
+  --c-alarm: #ff6170;
+  --c-glow: rgb(240 181 69 / 0.13);
+  --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.7);
+  --c-ground-hi: #0e0e16;
+  --c-glow-2: rgb(113 96 255 / 0.2);
+  --c-line: rgb(242 241 247 / 0.028);
 }
 
 @theme inline {
@@ -91,6 +92,14 @@
   --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --shadow-panel: var(--c-shadow);
+}
+
+/* The page's working width: the whole window on a laptop, capped only on very wide screens. */
+@utility shell {
+  width: 100%;
+  max-width: 160rem;
+  margin-inline: auto;
+  padding-inline: clamp(0.75rem, 2vw, 3rem);
 }
 
 /*
@@ -130,7 +139,7 @@
   }
   body {
     min-height: 100dvh;
-    /* Brass light from the door, green from the hall, and fine engraved rings like a banknote. */
+    /* Gold light from the door, violet from the machine, and fine engraved rings like a banknote. */
     background:
       radial-gradient(1100px 640px at 92% -10%, var(--c-glow), transparent 62%),
       radial-gradient(900px 620px at -8% 108%, var(--c-glow-2), transparent 60%),
@@ -144,7 +153,7 @@
     border-radius: 4px;
   }
   ::selection {
-    background: rgb(226 177 60 / 0.4);
+    background: rgb(240 181 69 / 0.4);
   }
 }
 
@@ -172,7 +181,7 @@
   box-shadow: none;
 }
 .drawer[data-state='opened']::after {
-  background: rgb(12 31 24 / 0.55);
+  background: rgb(20 18 29 / 0.55);
 }
 .drawer[data-state='guarded'] {
   box-shadow: inset 0 0 0 2.5px var(--c-ward);
@@ -206,11 +215,37 @@
   50% { height: 16px; }
 }
 
+/* Changing view: the old page sinks back a little while the new one rises into place. */
+@keyframes view-out {
+  to { opacity: 0; transform: translateY(-10px) scale(0.992); filter: blur(3px); }
+}
+@keyframes view-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.992); filter: blur(3px); }
+}
+::view-transition-old(page) {
+  animation: view-out 160ms ease-in both;
+}
+::view-transition-new(page) {
+  animation: view-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+::view-transition-group(root) {
+  animation: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+  }
+  ::view-transition-old(page),
+  ::view-transition-new(page) {
+    animation: none;
   }
 }

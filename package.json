@@ -18,6 +18,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json"
   },
   "dependencies": {
+    "@twilio/voice-sdk": "^2.19.2",
     "lucide-react": "^1.94.0",
     "twilio": "^5.10.0",
     "ws": "^8.18.0"

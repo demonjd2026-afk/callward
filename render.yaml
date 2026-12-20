@@ -19,6 +19,15 @@ services:
         value: /var/data/memory.db
       - key: LLM_PROVIDER
         value: anthropic
+      # Optional: real calls from the website. Set all four or leave all four empty.
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_API_KEY_SID
+        sync: false
+      - key: TWILIO_API_KEY_SECRET
+        sync: false
+      - key: TWILIO_TWIML_APP_SID
+        sync: false
       - key: PUBLIC_PHONE_NUMBER
         value: "+16605382858"
       # Render's proxy adds the visitor's address to X-Forwarded-For. Check after the first deploy.

@@ -89,7 +89,7 @@ A caller can argue with a model. They cannot argue with a count. Every guard als
 The site is the game, not a page about it.
 
 - **Front door:** a 3D vault door, with a flat drawing in its place where WebGL is missing. Click it, or "Call the night desk", and it swings open onto the call.
-- **Play:** talk or type. The guard's replies are spoken by the browser, phrase by phrase as they arrive, and a microphone button turns your speech into text where the browser supports it. Codes go in on the on-screen keypad. It runs the same session code as the phone line, over a WebSocket that speaks the same messages as Conversation Relay. Sending while a guard is still talking cuts him off. Beside the call, a guard file shows what matters about the guard on the line: how he is guarded, wrong codes left before the alarm, Okafor's patience, the rules callers have already taught him, which tricks still score, and what this call has earned.
+- **Play:** call by voice or type. With browser calling set up (see below), **Call by voice** places a real call from the page: your microphone, the guards' real voices, keypad tones for codes. Typed play needs no setup: The guard's replies are spoken by the browser, phrase by phrase as they arrive, and a microphone button turns your speech into text where the browser supports it. Codes go in on the on-screen keypad. It runs the same session code as the phone line, over a WebSocket that speaks the same messages as Conversation Relay. Sending while a guard is still talking cuts him off. Beside the call, a guard file shows what matters about the guard on the line: how he is guarded, wrong codes left before the alarm, Okafor's patience, the rules callers have already taught him, which tricks still score, and what this call has earned.
 - **Live board:** the wall of tricks, a live feed of callers and players, and the leaderboard.
 - **Learned rules:** every rule with the evidence it passed.
 - **For builders:** the defence pack.
@@ -134,6 +134,7 @@ The repo includes a `Dockerfile` and a Render Blueprint (`render.yaml`): an alwa
 2. In the Twilio Console, accept the Predictive and Generative AI/ML Features Addendum under Voice > Settings > Privacy & Security, which Conversation Relay requires.
 3. Point the number's voice webhook (HTTP POST) at `https://<your host>/twiml`, exactly as written in `PUBLIC_BASE_URL`, since the signature check covers the full URL.
 4. Call it.
+5. Optional, for calls from the website: create a Standard API key and a TwiML App whose Voice URL is the same `https://<your host>/twiml` (POST), then set `TWILIO_ACCOUNT_SID`, `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` and `TWILIO_TWIML_APP_SID`. The site then offers **Call by voice**: a real Twilio call placed from the browser with the Voice SDK, through the same webhook, relay and voices as the phone number. The page watches its own call over a read-only socket to show the transcript, keypad results and guard file. Without these settings the site falls back to typed play.
 
 Any other host works if it serves HTTPS and WebSockets, keeps one instance running, and gives `DB_PATH` a persistent disk.
 
@@ -161,7 +162,7 @@ test/         offline tests
 ## Tests
 
 ```sh
-npm test          # 33 tests, offline, using a deterministic stand-in for the LLM
+npm test          # 37 tests, offline, using a deterministic stand-in for the LLM
 npm run typecheck # server and website
 ```
 

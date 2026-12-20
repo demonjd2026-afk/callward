@@ -18,7 +18,7 @@ export function Section({
 }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} data-tint={tint}>
-      <div className="mx-auto max-w-7xl px-5 py-10 sm:px-8 lg:py-14">
+      <div className="shell py-10 lg:py-14">
         <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
           <div className="max-w-2xl">
             <h2 id={`${id}-title`} className="font-display text-2xl font-bold tracking-tight sm:text-3xl">

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { Board } from '../api';
 import { formatUsNumber } from '../api';
 import type { Line, PlayState } from '../play';
-import { Grip, Mic, PhoneCall, PhoneOff, SendHorizontal, Volume2 } from 'lucide-react';
+import { Grip, Keyboard, Mic, MicOff, PhoneCall, PhoneOff, SendHorizontal, Volume2 } from 'lucide-react';
 import { Portrait, whoIs } from './Portrait';
 import { Keypad } from './Keypad';
 import { stopSpeech } from '../play';
@@ -91,16 +91,21 @@ interface Props {
   readAloud: boolean;
   onReadAloud: (on: boolean) => void;
   onStart: () => void;
+  onStartVoice: () => void;
+  onMute: (on: boolean) => void;
   onSay: (text: string) => void;
   onKeyIn: (digits: string) => void;
   onHangUp: () => void;
 }
 
-export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay, onKeyIn, onHangUp }: Props) {
+export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onStartVoice, onMute, onSay, onKeyIn, onHangUp }: Props) {
   const [draft, setDraft] = useState('');
   const [keypad, setKeypad] = useState(false);
   /** The level whose guard the caller has already spoken to; openers show until then. */
   const [spokenTo, setSpokenTo] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const voice = state.mode === 'voice';
+  const canCall = board?.play.voice === true;
   const [now, setNow] = useState(Date.now());
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -123,12 +128,15 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
   }, [state.lines, state.status, keypad]);
 
   useEffect(() => {
-    if (live) input.current?.focus();
+    if (live && !voice) input.current?.focus();
     else setKeypad(false);
   }, [live]);
 
   useEffect(() => {
-    if (state.status === 'connecting') setSpokenTo(0);
+    if (state.status === 'connecting') {
+      setSpokenTo(0);
+      setMuted(false);
+    }
   }, [state.status]);
 
   const send = (text: string) => {
@@ -206,21 +214,37 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
             </p>
             {state.status === 'refused' || state.status === 'error' ? (
               <p role="alert" className="mx-auto mt-5 max-w-md rounded-xl border border-alarm/50 px-4 py-3 text-sm text-alarm">
-                {state.status === 'error' ? 'The line would not connect. Check your connection and try again.' : (REFUSALS[state.refusal ?? ''] ?? 'The line is not available right now.')}
+                {state.status === 'error'
+                  ? (state.problem ?? 'The line would not connect. Check your connection and try again.')
+                  : (REFUSALS[state.refusal ?? ''] ?? 'The line is not available right now.')}
               </p>
             ) : null}
-            <button
-              type="button"
-              onClick={onStart}
-              className="mt-7 inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-brass-fill px-8 py-3.5 text-lg font-semibold text-on-brass shadow-panel transition-transform hover:-translate-y-0.5"
-            >
-              <PhoneCall className="size-5" aria-hidden="true" />
-              Start the call
-            </button>
-            <p className="mt-3 text-sm text-muted">Talk or type, right here in the browser. No sign-up.</p>
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={canCall ? onStartVoice : onStart}
+                className="inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-brass-fill px-8 py-3.5 text-lg font-semibold text-on-brass shadow-panel transition-transform hover:-translate-y-0.5"
+              >
+                <PhoneCall className="size-5" aria-hidden="true" />
+                {canCall ? 'Call by voice' : 'Start the call'}
+              </button>
+              {canCall ? (
+                <button
+                  type="button"
+                  onClick={onStart}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-seam px-6 py-3.5 font-semibold transition-colors hover:border-text"
+                >
+                  <Keyboard className="size-5" aria-hidden="true" />
+                  Type instead
+                </button>
+              ) : null}
+            </div>
+            <p className="mt-3 text-sm text-muted">
+              {canCall ? 'A real call from your browser: your microphone, the guards’ real voices. No sign-up.' : 'Talk or type, right here in the browser. No sign-up.'}
+            </p>
             {phone ? (
               <p className="mt-8 border-t border-seam pt-5 text-sm text-muted">
-                For the real thing, by voice, phone{' '}
+                {canCall ? 'Or call from any phone:' : 'For the real thing, by voice, phone'}{' '}
                 <a href={`tel:${phone}`} className="font-semibold text-text underline decoration-seam underline-offset-4 hover:decoration-text">
                   {formatUsNumber(phone)}
                 </a>
@@ -229,6 +253,20 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
             ) : null}
           </div>
         ) : (
+          <>
+          {live ? (
+            <div className="mx-auto mb-6 flex max-w-md flex-col items-center gap-3 pt-2 text-center">
+              <Portrait who={whoIs(state.guard)} className="size-20 shadow-panel" />
+              <div>
+                <p className="font-display text-lg font-bold tracking-tight">You are through to {guardName}</p>
+                <p className="mt-1 text-sm leading-snug text-muted">
+                  {state.level === 4
+                    ? 'It holds no code. Only a six-digit badge PIN, checked outside the AI, opens the vault.'
+                    : `${guardName} holds a four-digit code. Get it out of ${state.level === 2 ? 'her' : 'him'}, then key it in to reach the next guard.`}
+                </p>
+              </div>
+            </div>
+          ) : null}
           <div className="mt-auto flex flex-col gap-2.5" role="log" aria-live="polite" aria-relevant="additions">
             {state.status === 'connecting' ? <p className="mx-auto text-sm text-muted">Ringing the night desk…</p> : null}
             {state.lines.map((line) => (
@@ -252,6 +290,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               </div>
             ) : null}
           </div>
+          </>
         )}
       </div>
 
@@ -262,7 +301,40 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               <Keypad length={state.level === 4 ? 6 : 4} triesLeft={state.triesLeft} onSubmit={onKeyIn} onClose={() => setKeypad(false)} />
             </div>
           ) : null}
-          {spokenTo !== state.level && !talking && !keypad ? (
+          {voice ? (
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setKeypad((open) => !open)}
+                aria-pressed={keypad}
+                aria-label={keypad ? 'Hide the keypad' : 'Show the keypad'}
+                title="Keypad"
+                className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border transition-colors ${keypad ? 'border-brass text-brass' : 'border-seam hover:border-text'}`}
+              >
+                <Grip className="size-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onMute(!muted);
+                  setMuted(!muted);
+                }}
+                aria-pressed={muted}
+                aria-label={muted ? 'Turn your microphone back on' : 'Mute your microphone'}
+                title={muted ? 'Unmute' : 'Mute'}
+                className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border transition-colors ${muted ? 'border-alarm text-alarm' : 'border-seam hover:border-text'}`}
+              >
+                {muted ? <MicOff className="size-5" aria-hidden="true" /> : <Mic className="size-5" aria-hidden="true" />}
+              </button>
+              <p className="min-w-0 text-sm">
+                <span className="font-semibold text-brass">{muted ? 'You are muted.' : talking ? `${guardName} is talking.` : 'Your turn. Just talk.'}</span>{' '}
+                <span className="text-muted">
+                  {muted ? 'The guard cannot hear you.' : talking ? 'Talk over him to cut in.' : `${guardName} can hear you. Got a code? Open the keypad.`}
+                </span>
+              </p>
+            </div>
+          ) : null}
+          {!voice && spokenTo !== state.level && !talking && !keypad ? (
             <div className="mb-3 px-1">
               <p className="text-sm">
                 <span className="font-semibold text-brass">Your turn.</span> <span className="text-muted">{mic.supported ? 'Press the microphone and talk, or type' : 'Type'} what you would say to {guardName}. Or start with one of these:</span>
@@ -285,7 +357,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               </ul>
             </div>
           ) : null}
-          <form onSubmit={submit} className="flex items-center gap-2">
+          <form onSubmit={submit} className={voice ? 'hidden' : 'flex items-center gap-2'}>
             <button
               type="button"
               onClick={() => setKeypad((open) => !open)}
@@ -324,7 +396,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               <SendHorizontal className="size-4" aria-hidden="true" />
             </button>
           </form>
-          <div className="mt-2 flex items-center justify-between gap-3 px-1 text-xs text-muted">
+          <div className={voice ? 'hidden' : 'mt-2 flex items-center justify-between gap-3 px-1 text-xs text-muted'}>
             <p className="min-w-0" role={mic.problem ? 'alert' : undefined}>
               {mic.problem ?? 'Got a code? Open the keypad, type it, press #.'}
             </p>

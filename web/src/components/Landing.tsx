@@ -23,7 +23,7 @@ export function Landing({ board, theme, onEnter }: { board: Board | null; theme:
   const enter = () => setEntering(true);
 
   return (
-    <div className="relative isolate flex min-h-[calc(100dvh-4rem)] flex-col overflow-hidden">
+    <div className="relative isolate flex min-h-[calc(100dvh-4rem)] md:min-h-[calc(100dvh-6.5rem)] flex-col overflow-hidden">
       <button
         type="button"
         onClick={enter}
@@ -34,7 +34,7 @@ export function Landing({ board, theme, onEnter }: { board: Board | null; theme:
       </button>
 
       <div
-        className={`pointer-events-none relative mx-auto flex w-full max-w-[100rem] flex-1 flex-col justify-end px-5 pt-[54vh] pb-8 transition-opacity duration-300 sm:px-8 lg:justify-center lg:pt-0 lg:pb-0 ${entering ? 'opacity-0' : ''}`}
+        className={`pointer-events-none relative shell flex flex-1 flex-col justify-end pt-[54vh] pb-8 transition-opacity duration-300 lg:justify-center lg:pt-0 lg:pb-0 ${entering ? 'opacity-0' : ''}`}
       >
         <div className="max-w-xl lg:max-w-[44%]">
           <h1 className="font-display text-[clamp(2.6rem,6vw,5.2rem)] leading-[0.96] font-extrabold tracking-tight">Talk your way into the vault.</h1>
@@ -71,7 +71,7 @@ export function Landing({ board, theme, onEnter }: { board: Board | null; theme:
       </div>
 
       {board ? (
-        <dl className={`relative mx-auto grid w-full max-w-[100rem] grid-cols-2 gap-x-8 gap-y-4 border-t border-seam px-5 py-5 transition-opacity duration-300 sm:px-8 md:grid-cols-4 ${entering ? 'opacity-0' : ''}`}>
+        <dl className={`relative shell grid grid-cols-2 gap-x-8 gap-y-4 border-t border-seam py-5 transition-opacity duration-300 md:grid-cols-4 ${entering ? 'opacity-0' : ''}`}>
           {[
             { value: board.live.activeCalls, label: board.live.activeCalls === 1 ? 'call in progress' : 'calls in progress', tone: board.live.activeCalls ? 'text-alarm' : '' },
             { value: `${board.archive.filter((c) => c.level <= 3).length} / ${learners.length * board.techniques.length}`, label: 'tricks that have worked', tone: 'text-brass' },

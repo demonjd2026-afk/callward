@@ -1,3 +1,4 @@
+import type { Call, Device } from '@twilio/voice-sdk';
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 export interface Line {
@@ -12,6 +13,10 @@ export interface Line {
 
 export interface PlayState {
   status: 'idle' | 'connecting' | 'live' | 'ended' | 'refused' | 'error';
+  /** Typed in the page, or a real call placed from the browser. */
+  mode: 'text' | 'voice';
+  /** Why a voice call could not start, in words for the caller. */
+  problem: string | null;
   refusal: string | null;
   level: number;
   guard: string;
@@ -29,6 +34,8 @@ export interface PlayState {
 
 const INITIAL: PlayState = {
   status: 'idle',
+  mode: 'text',
+  problem: null,
   refusal: null,
   level: 1,
   guard: 'Ray',
@@ -43,7 +50,8 @@ const INITIAL: PlayState = {
 };
 
 type Action =
-  | { type: 'connect' }
+  | { type: 'connect'; mode: 'text' | 'voice' }
+  | { type: 'failed'; problem: string }
   | { type: 'token'; token: string; last: boolean }
   | { type: 'level'; level: number; guard: string; caller: string | null }
   | { type: 'pressure'; value: number; limit: number }
@@ -63,7 +71,9 @@ function push(state: PlayState, line: Omit<Line, 'id'>): PlayState {
 function reduce(state: PlayState, action: Action): PlayState {
   switch (action.type) {
     case 'connect':
-      return { ...INITIAL, status: 'connecting' };
+      return { ...INITIAL, status: 'connecting', mode: action.mode };
+    case 'failed':
+      return { ...INITIAL, status: 'error', mode: 'text', problem: action.problem };
     case 'token': {
       const last = state.lines[state.lines.length - 1];
       if (last && last.who === 'guard' && last.streaming) {
@@ -126,6 +136,9 @@ function reduce(state: PlayState, action: Action): PlayState {
   }
 }
 
+/** A failure with a message that is safe to show the caller as it is. */
+class Problem extends Error {}
+
 export function stopSpeech(): void {
   if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 }
@@ -145,6 +158,8 @@ export function usePlay(readAloud: boolean) {
   const socket = useRef<WebSocket | null>(null);
   const speaking = useRef<{ since: number; text: string } | null>(null);
   const level = useRef(1);
+  const phone = useRef<{ device: Device; call: Call | null } | null>(null);
+  const attemptId = useRef(0);
   const aloud = useRef(readAloud);
   aloud.current = readAloud;
 
@@ -154,17 +169,14 @@ export function usePlay(readAloud: boolean) {
   }, [readAloud]);
 
   const hangUp = useCallback(() => {
+    attemptId.current += 1;
+    endVoice();
     socket.current?.close();
     stopSpeech();
   }, []);
 
-  const start = useCallback(() => {
-    socket.current?.close();
-    speaking.current = null;
-    dispatch({ type: 'connect' });
-    const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${scheme}://${window.location.host}/play`);
-    socket.current = ws;
+  /** Handles what the server sends about a call, whether it is typed or a real call being watched. */
+  const attach = (ws: WebSocket, voice: boolean) => {
     ws.onmessage = (message) => {
       if (socket.current !== ws) return;
       let msg: Record<string, unknown>;
@@ -179,9 +191,13 @@ export function usePlay(readAloud: boolean) {
         speaking.current ??= { since: Date.now(), text: '' };
         speaking.current.text += token;
         // Each piece is a whole phrase, so the guard starts talking before the reply is finished.
-        if (aloud.current) speak(token, level.current);
+        // On a real call the guard's voice arrives in the call itself.
+        if (!voice && aloud.current) speak(token, level.current);
         if (last) speaking.current = null;
         dispatch({ type: 'token', token, last });
+      } else if (msg.type === 'heard' && voice) {
+        dispatch({ type: 'cut' });
+        dispatch({ type: 'said', text: String(msg.text ?? '').slice(0, 2000) });
       } else if (msg.type === 'game') {
         const event = msg.event as { type: string; level?: number; guard?: string; caller?: string };
         if (event.type === 'level' && event.level && event.guard) {
@@ -204,7 +220,7 @@ export function usePlay(readAloud: boolean) {
           // keep the default
         }
         dispatch({ type: 'end', outcome });
-        ws.close();
+        if (!voice) ws.close();
       } else if (msg.type === 'refused') {
         dispatch({ type: 'refused', reason: String(msg.reason ?? '') });
       }
@@ -212,6 +228,88 @@ export function usePlay(readAloud: boolean) {
     ws.onclose = () => {
       if (socket.current === ws) dispatch({ type: 'closed' });
     };
+  };
+
+  const endVoice = () => {
+    const live = phone.current;
+    phone.current = null;
+    try {
+      live?.call?.disconnect();
+      live?.device.destroy();
+    } catch {
+      // Already gone.
+    }
+  };
+
+  const start = useCallback(() => {
+    socket.current?.close();
+    endVoice();
+    speaking.current = null;
+    dispatch({ type: 'connect', mode: 'text' });
+    const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+    const ws = new WebSocket(`${scheme}://${window.location.host}/play`);
+    socket.current = ws;
+    attach(ws, false);
+  }, []);
+
+  /** Places a real call from the browser: same line, same voices, your microphone. */
+  const startVoice = useCallback(async () => {
+    socket.current?.close();
+    endVoice();
+    stopSpeech();
+    speaking.current = null;
+    dispatch({ type: 'connect', mode: 'voice' });
+    const attempt = (attemptId.current += 1);
+    const stale = () => attemptId.current !== attempt;
+    try {
+      const res = await fetch('/api/voice-token', { method: 'POST' });
+      if (res.status === 429) throw new Problem('You have placed a lot of calls in the last hour. Try again later, or type instead.');
+      if (!res.ok) throw new Problem('Voice calls are not available right now. Type instead.');
+      const { token, watch } = (await res.json()) as { token: string; watch: string };
+      if (stale()) return;
+
+      const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws';
+      const ws = new WebSocket(`${scheme}://${window.location.host}/watch?key=${encodeURIComponent(watch)}`);
+      socket.current = ws;
+      attach(ws, true);
+
+      const { Device } = await import('@twilio/voice-sdk');
+      if (stale()) return;
+      const device = new Device(token, { logLevel: 'silent' });
+      phone.current = { device, call: null };
+      const call = await device.connect();
+      if (stale() || phone.current?.device !== device) {
+        call.disconnect();
+        device.destroy();
+        return;
+      }
+      phone.current.call = call;
+      const over = () => {
+        if (phone.current?.device === device) phone.current = null;
+        device.destroy();
+        ws.close();
+      };
+      call.on('disconnect', over);
+      call.on('cancel', over);
+      call.on('error', over);
+    } catch (err) {
+      if (stale()) return;
+      endVoice();
+      socket.current?.close();
+      socket.current = null;
+      const name = (err as { name?: string }).name ?? '';
+      const problem =
+        err instanceof Problem
+          ? err.message
+          : name === 'NotAllowedError' || /permission|denied/i.test(String((err as Error).message))
+            ? 'The microphone is blocked for this page. Allow it in the address bar and call again, or type instead.'
+            : 'The call could not be placed. Check your connection, or type instead.';
+      dispatch({ type: 'failed', problem });
+    }
+  }, []);
+
+  const mute = useCallback((on: boolean) => {
+    phone.current?.call?.mute(on);
   }, []);
 
   const send = (msg: Record<string, unknown>) => {
@@ -234,14 +332,18 @@ export function usePlay(readAloud: boolean) {
 
   const keyIn = useCallback((digits: string) => {
     if (!/^\d{1,12}$/.test(digits)) return;
-    for (const digit of `${digits}#`) send({ type: 'dtmf', digit });
+    // On a real call the digits travel as keypad tones, exactly as from a phone.
+    if (phone.current?.call) phone.current.call.sendDigits(`${digits}#`);
+    else for (const digit of `${digits}#`) send({ type: 'dtmf', digit });
     dispatch({ type: 'keyed', digits });
   }, []);
 
   useEffect(() => () => {
+    attemptId.current += 1;
+    endVoice();
     socket.current?.close();
     stopSpeech();
   }, []);
 
-  return { state, start, say, keyIn, hangUp };
+  return { state, start, startVoice, say, keyIn, hangUp, mute };
 }

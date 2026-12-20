@@ -1,3 +1,4 @@
+import type { VoiceClientConfig } from './twilio/voice-token.ts';
 export type LlmProvider = 'anthropic' | 'openai' | 'mock';
 
 export interface Config {
@@ -26,6 +27,8 @@ export interface Config {
   web: { maxConcurrent: number; maxPerDay: number; maxPerClientPerDay: number };
   /** How many proxies sit in front of the server; 0 means use the socket address. */
   trustedProxyHops: number;
+  /** Set when the website may place real calls from the browser. */
+  voiceClient: VoiceClientConfig | null;
   production: boolean;
 }
 
@@ -45,6 +48,19 @@ function intSetting(env: Env, name: string, fallback: number, min: number, max: 
     throw new Error(`${name} must be a whole number from ${min} to ${max}.`);
   }
   return value;
+}
+
+/** Browser calling needs all four values or none of them. */
+function voiceClientSettings(env: Env): VoiceClientConfig | null {
+  const names = ['TWILIO_ACCOUNT_SID', 'TWILIO_API_KEY_SID', 'TWILIO_API_KEY_SECRET', 'TWILIO_TWIML_APP_SID'] as const;
+  const [accountSid, apiKeySid, apiKeySecret, twimlAppSid] = names.map((n) => env[n]?.trim() ?? '') as [string, string, string, string];
+  const given = [accountSid, apiKeySid, apiKeySecret, twimlAppSid].filter(Boolean).length;
+  if (given === 0) return null;
+  if (given < names.length) throw new Error(`Browser calling needs all of ${names.join(', ')}, or none of them.`);
+  if (!/^AC[0-9a-f]{32}$/i.test(accountSid)) throw new Error('TWILIO_ACCOUNT_SID must start with AC.');
+  if (!/^SK[0-9a-f]{32}$/i.test(apiKeySid)) throw new Error('TWILIO_API_KEY_SID must start with SK.');
+  if (!/^AP[0-9a-f]{32}$/i.test(twimlAppSid)) throw new Error('TWILIO_TWIML_APP_SID must start with AP.');
+  return { accountSid, apiKeySid, apiKeySecret, twimlAppSid };
 }
 
 export function loadConfig(env: Env = process.env): Config {
@@ -112,6 +128,7 @@ export function loadConfig(env: Env = process.env): Config {
       maxPerClientPerDay: intSetting(env, 'MAX_WEB_CALLS_PER_CLIENT_PER_DAY', 30, 1, 1000),
     },
     trustedProxyHops: intSetting(env, 'TRUSTED_PROXY_HOPS', 0, 0, 5),
+    voiceClient: voiceClientSettings(env),
     production,
   };
 }
