@@ -158,7 +158,7 @@ export function App() {
             <aside aria-label="Live" className="hidden min-h-0 flex-col gap-4 overflow-y-auto xl:flex">
               {board ? (
                 <dl className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-seam bg-panel p-4">
+                  <div className="rounded-xl box p-4">
                     <dd className="font-display text-2xl font-bold text-brass">
                       {board.archive.filter((c) => c.level <= 3).length}
                       <span className="text-sm font-medium text-muted"> / {learners.length * board.techniques.length}</span>
@@ -168,7 +168,7 @@ export function App() {
                       tricks that have worked
                     </dt>
                   </div>
-                  <div className="rounded-xl border border-seam bg-panel p-4">
+                  <div className="rounded-xl box p-4">
                     <dd className="font-display text-2xl font-bold text-ward">{learners.reduce((n, l) => n + l.activeRules, 0)}</dd>
                     <dt className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
                       <ShieldCheck className="size-3.5" aria-hidden="true" />

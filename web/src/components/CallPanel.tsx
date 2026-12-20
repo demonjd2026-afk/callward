@@ -4,6 +4,7 @@ import type { Board } from '../api';
 import { formatUsNumber } from '../api';
 import type { Line, PlayState } from '../play';
 import { Grip, Mic, PhoneCall, PhoneOff, SendHorizontal, Volume2 } from 'lucide-react';
+import { Portrait, whoIs } from './Portrait';
 import { Keypad } from './Keypad';
 import { stopSpeech } from '../play';
 import { useListening } from '../listen';
@@ -58,17 +59,28 @@ function Bubble({ line }: { line: Line }) {
     );
   }
   if (line.who === 'you') {
-    return <p className="max-w-[78%] self-end rounded-2xl rounded-br-sm bg-text px-3.5 py-2 text-sm leading-snug text-ground">{line.text}</p>;
+    return (
+      <div className="flex max-w-[82%] items-end gap-2 self-end">
+        <p className="rounded-2xl rounded-br-sm bg-text px-3.5 py-2 text-sm leading-snug text-ground">
+          <span className="sr-only">You: </span>
+          {line.text}
+        </p>
+        <Portrait who="you" />
+      </div>
+    );
   }
   const name = (line.name ?? '').charAt(0).toUpperCase() + (line.name ?? '').slice(1);
   return (
-    <div className="max-w-[78%] self-start">
-      <p className="mb-1 text-[0.7rem] font-medium text-muted">{name}</p>
-      <p className="rounded-2xl rounded-bl-sm border border-seam bg-panel px-3.5 py-2 text-sm leading-snug">
-        {line.text}
-        {line.streaming ? <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-brass" aria-hidden="true" /> : null}
-        {line.cut ? <span className="text-muted"> — (you cut in)</span> : null}
-      </p>
+    <div className="flex max-w-[82%] items-end gap-2 self-start">
+      <Portrait who={whoIs(line.name ?? '')} />
+      <div className="min-w-0">
+        <p className="mb-1 text-[0.7rem] font-medium text-muted">{name}</p>
+        <p className="rounded-2xl rounded-bl-sm border border-seam bg-panel px-3.5 py-2 text-sm leading-snug">
+          {line.text}
+          {line.streaming ? <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-brass" aria-hidden="true" /> : null}
+          {line.cut ? <span className="text-muted"> — (you cut in)</span> : null}
+        </p>
+      </div>
     </div>
   );
 }
@@ -145,12 +157,16 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
   const idle = state.status === 'idle' || state.status === 'refused' || state.status === 'error';
 
   return (
-    <section aria-label="The call" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-seam bg-ground shadow-panel">
+    <section aria-label="The call" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl box box-ground">
       <header className="flex items-center justify-between gap-3 border-b border-seam px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-full font-display text-lg font-bold ${live ? 'bg-brass-fill text-on-brass' : 'bg-well text-muted'}`} aria-hidden="true">
-            {guardName.replace(/^The /, '').charAt(0)}
-          </span>
+          {live ? (
+            <Portrait who={whoIs(state.guard)} className="size-10" />
+          ) : (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-well text-muted" aria-hidden="true">
+              <PhoneCall className="size-5" />
+            </span>
+          )}
           <div className="min-w-0">
             <p className="truncate font-display font-semibold">{idle ? 'The Depository, night desk' : guardName}</p>
             <p className="flex items-center gap-2 text-xs text-muted" aria-live="polite">
@@ -219,7 +235,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               <Bubble key={line.id} line={line} />
             ))}
             {state.status === 'ended' ? (
-              <div className="mx-auto mt-4 w-full max-w-md rounded-2xl border border-seam bg-panel p-6 text-center shadow-panel">
+              <div className="mx-auto mt-4 w-full max-w-md rounded-2xl box p-6 text-center">
                 <h2 className="font-display text-xl font-bold tracking-tight">{OUTCOMES[state.outcome ?? '']?.title ?? 'The call ended.'}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{OUTCOMES[state.outcome ?? '']?.text}</p>
                 <p className="mt-4 font-display text-3xl font-extrabold text-brass">

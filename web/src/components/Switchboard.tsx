@@ -53,7 +53,7 @@ const ICON = {
 export function Switchboard({ events, connected, activeCalls }: { events: GameEvent[]; connected: boolean; activeCalls: number }) {
   const reduce = useReducedMotion();
   return (
-    <div className="flex h-full flex-col rounded-2xl border border-seam bg-panel p-6 shadow-panel">
+    <div className="flex h-full flex-col rounded-2xl box p-6">
       <div className="flex items-center justify-between gap-4">
         <h3 className="font-display text-xl font-bold tracking-tight">On the line</h3>
         <p className="flex items-center gap-2 text-sm text-muted" aria-live="polite">

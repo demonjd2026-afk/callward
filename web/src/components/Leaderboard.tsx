@@ -13,7 +13,7 @@ export function Leaderboard({ board }: { board: Board }) {
           No scores yet. The first caller to get past Ray takes the top spot.
         </p>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-seam bg-panel shadow-panel">
+        <div className="overflow-hidden rounded-2xl box">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-seam text-sm text-muted">

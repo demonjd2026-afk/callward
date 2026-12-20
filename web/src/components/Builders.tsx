@@ -62,7 +62,7 @@ export function Builders() {
       <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
         <ul className="space-y-5">
           {USES.map((use) => (
-            <li key={use.title} className="rounded-2xl border border-seam bg-panel p-6 shadow-panel">
+            <li key={use.title} className="rounded-2xl box p-6">
               <p className={`text-sm font-semibold ${use.status === 'Planned' ? 'text-muted' : 'text-ward'}`}>{use.status}</p>
               <h3 className="mt-1 font-display text-xl font-semibold">{use.title}</h3>
               <p className="mt-2 leading-relaxed text-muted">{use.text}</p>
@@ -70,7 +70,7 @@ export function Builders() {
           ))}
         </ul>
 
-        <div className="self-start overflow-hidden rounded-2xl border border-seam bg-well shadow-panel">
+        <div className="self-start overflow-hidden rounded-2xl box box-well">
           <div className="flex items-center justify-between gap-4 border-b border-seam px-5 py-3">
             <p className="text-sm text-muted">Fetch the rules on duty</p>
             <button

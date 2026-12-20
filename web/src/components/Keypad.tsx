@@ -33,7 +33,7 @@ export function Keypad({ length, triesLeft, onSubmit, onClose }: { length: numbe
   });
 
   return (
-    <div role="group" aria-label="Vault keypad" className="rounded-2xl border border-seam bg-panel p-4 shadow-panel">
+    <div role="group" aria-label="Vault keypad" className="rounded-2xl box p-4">
       <div className="flex items-center justify-between gap-4">
         <output aria-label="Code entered" className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-well font-mono text-2xl font-semibold tracking-[0.35em] text-brass">
           {entry || <span className="text-base tracking-normal text-muted">{length}-digit code, then #</span>}

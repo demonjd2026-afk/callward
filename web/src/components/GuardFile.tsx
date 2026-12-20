@@ -89,7 +89,7 @@ export function GuardFile({ board, state }: { board: Board; state: PlayState }) 
   const status = live ? 'On the line' : state.status === 'ended' ? 'Last guard you reached' : 'First to pick up';
 
   return (
-    <section aria-label={`Guard file: ${name}`} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-seam bg-panel shadow-panel">
+    <section aria-label={`Guard file: ${name}`} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl box">
       <header className="border-b border-seam px-4 py-3.5">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="font-display text-xl font-bold tracking-tight">{name}</h2>

@@ -45,7 +45,7 @@ export function Wall({ board }: { board: Board }) {
     <div>
       <div className="grid gap-6 md:grid-cols-3">
         {walls.map((level) => (
-          <figure key={level.number} className="rounded-2xl border border-seam bg-well p-4">
+          <figure key={level.number} className="rounded-2xl box box-well p-4">
             <figcaption className="mb-3 flex items-baseline justify-between text-sm">
               <span className="font-display text-base font-semibold">{level.name}</span>
               <span className="text-muted">Level {level.number}</span>
@@ -75,7 +75,7 @@ export function Wall({ board }: { board: Board }) {
         ))}
       </div>
 
-      <div className="mt-6 grid gap-6 rounded-2xl border border-seam bg-panel p-6 shadow-panel md:grid-cols-[1fr_auto]" aria-live="polite">
+      <div className="mt-6 grid gap-6 rounded-2xl box p-6 md:grid-cols-[1fr_auto]" aria-live="polite">
         <div>
           <p className="text-sm text-muted">{guard ? `${guard.name}, level ${guard.number}` : ''}</p>
           <h3 className="mt-1 font-display text-2xl font-bold tracking-tight">{current.technique}</h3>
