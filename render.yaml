@@ -1,0 +1,32 @@
+# One-click deploy: Render dashboard > New > Blueprint > pick this repo.
+# Region virginia sits next to Twilio's US1 region, which keeps the voice loop short.
+services:
+  - type: web
+    name: callward
+    runtime: docker
+    region: virginia
+    plan: 0.5c-512mb
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    disk:
+      name: callward-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /var/data/memory.db
+      - key: LLM_PROVIDER
+        value: anthropic
+      - key: PUBLIC_PHONE_NUMBER
+        value: "+16605382858"
+      - key: CALLER_HASH_SECRET
+        generateValue: true
+      # Asked for once, when the Blueprint is created:
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

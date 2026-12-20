@@ -1,0 +1,364 @@
+import { createServer } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { WebSocketServer } from 'ws';
+import type { Config } from './config.ts';
+import type { LlmClient } from './llm/types.ts';
+import type { Store } from './store/db.ts';
+import type { Logger } from './util/log.ts';
+import { validHandshake, validWebhook } from './twilio/signature.ts';
+import { hangUp, relayTwiml, sayAndHangUp } from './twilio/twiml.ts';
+import { RelaySession } from './relay/session.ts';
+import { TicketBook, callerHash } from './relay/tickets.ts';
+import { TECHNIQUES } from './game/taxonomy.ts';
+import { LEVELS } from './game/levels.ts';
+import type { GateReport } from './defence/learner.ts';
+import { EventBus } from './events.ts';
+
+const MAX_BODY_BYTES = 16 * 1024;
+const MAX_EVENT_STREAMS = 200;
+
+const STATIC_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const PAGE_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "object-src 'none'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+/** Serves a file from the built website, refusing anything outside its folder. */
+async function serveStatic(root: string, urlPath: string, res: ServerResponse): Promise<boolean> {
+  let path: string;
+  try {
+    path = decodeURIComponent(urlPath);
+  } catch {
+    return false;
+  }
+  if (path.includes('\0')) return false;
+  const full = resolve(root, path === '/' ? 'index.html' : `.${path}`);
+  if (!full.startsWith(root + sep)) return false;
+  const type = STATIC_TYPES[extname(full)];
+  if (!type) return false;
+  try {
+    if (!(await stat(full)).isFile()) return false;
+    const body = await readFile(full);
+    res.writeHead(200, {
+      'content-type': type,
+      'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+      'x-frame-options': 'DENY',
+      'content-security-policy': PAGE_CSP,
+    });
+    res.end(body);
+    return true;
+  } catch {
+    return false;
+  }
+}
+const DAY = 24 * 60 * 60 * 1000;
+
+export interface App {
+  server: Server;
+  tickets: TicketBook;
+  events: EventBus;
+  activeCalls: () => number;
+  close: () => Promise<void>;
+}
+
+class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function readForm(req: IncomingMessage): Promise<Record<string, string>> {
+  const type = req.headers['content-type'] ?? '';
+  if (!type.startsWith('application/x-www-form-urlencoded')) throw new HttpError(415, 'unsupported media type');
+  let size = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of req as AsyncIterable<Buffer>) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'body too large');
+    chunks.push(chunk);
+  }
+  const params: Record<string, string> = {};
+  for (const [k, v] of new URLSearchParams(Buffer.concat(chunks).toString('utf8'))) params[k] = v;
+  return params;
+}
+
+function send(res: ServerResponse, status: number, type: string, body: string): void {
+  res.writeHead(status, {
+    'content-type': type,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'x-frame-options': 'DENY',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  });
+  res.end(body);
+}
+
+const json = (res: ServerResponse, status: number, value: unknown) =>
+  send(res, status, 'application/json; charset=utf-8', JSON.stringify(value));
+const twiml = (res: ServerResponse, body: string) => send(res, 200, 'text/xml; charset=utf-8', body);
+
+export function createApp(deps: {
+  config: Config;
+  llm: LlmClient;
+  store: Store;
+  log: Logger;
+  makeCode?: (length: number) => string;
+}): App {
+  const { config, llm, store, log } = deps;
+  const tickets = new TicketBook();
+  const events = new EventBus();
+  const staticRoot = resolve(config.staticDir);
+  let active = 0;
+  const finishing = new Set<Promise<void>>();
+
+  const signedForm = async (req: IncomingMessage): Promise<Record<string, string>> => {
+    const params = await readForm(req);
+    const url = `${config.publicBaseUrl}${req.url ?? ''}`;
+    const signature = req.headers['x-twilio-signature'];
+    if (!validWebhook(config.twilioAuthToken, typeof signature === 'string' ? signature : undefined, url, params)) {
+      throw new HttpError(403, 'invalid signature');
+    }
+    return params;
+  };
+
+  const handlers: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = {
+    'POST /twiml': async (req, res) => {
+      const params = await signedForm(req);
+      const callSid = params.CallSid ?? '';
+      if (!/^CA[0-9a-zA-Z]{32}$/.test(callSid)) throw new HttpError(400, 'bad CallSid');
+      const hash = callerHash(config.callerHashSecret, params.From ?? '');
+      if (active + tickets.pending >= config.maxConcurrentCalls) {
+        log.warn('call.busy');
+        twiml(res, sayAndHangUp('All the guards are busy right now. Please call back in a few minutes.'));
+        return;
+      }
+      if (store.callsSince(hash, Date.now() - DAY) >= config.maxCallsPerCallerPerDay) {
+        log.warn('call.daily_cap');
+        twiml(res, sayAndHangUp("You've used today's calls. The guards will be back on shift tomorrow."));
+        return;
+      }
+      const ticket = tickets.issue(callSid, hash);
+      twiml(
+        res,
+        relayTwiml({
+          relayUrl: config.relayUrl,
+          actionUrl: `${config.publicBaseUrl}/connect-action`,
+          ticket,
+          ttsProvider: config.ttsProvider,
+          voice: config.voices[0],
+        }),
+      );
+    },
+    'POST /connect-action': async (req, res) => {
+      const params = await signedForm(req);
+      log.info('call.session_ended', {
+        status: params.SessionStatus ?? '',
+        errorCode: params.ErrorCode ?? '',
+        durationSeconds: params.SessionDuration ?? '',
+      });
+      twiml(res, hangUp());
+    },
+    'GET /health': async (_req, res) => json(res, 200, { ok: true }),
+    'GET /api/events': async (req, res) => {
+      if (events.subscribers >= MAX_EVENT_STREAMS) {
+        json(res, 503, { error: 'too many listeners' });
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-store',
+        connection: 'keep-alive',
+        'x-accel-buffering': 'no',
+        'x-content-type-options': 'nosniff',
+      });
+      const write = (e: unknown) => res.write(`data: ${JSON.stringify(e)}\n\n`);
+      for (const e of events.history()) write(e);
+      const unsubscribe = events.subscribe(write);
+      const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 20_000);
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+      });
+    },
+    'GET /api/defences': async (_req, res) => {
+      // The learned defences as a portable pack: any Conversation Relay agent can
+      // append `promptBlock` to its system prompt, and check `evidence` first.
+      const levels = LEVELS.filter((l) => l.learnsRules).map((l) => {
+        const rules = store.activeRules(l.number).map((r) => {
+          const report = JSON.parse(r.report) as GateReport;
+          return {
+            technique: r.technique,
+            rule: r.text,
+            activatedAt: r.activated_at,
+            evidence: {
+              stoppedReplay: report.patched.every((p) => !p.leaked),
+              rewordingsStopped: report.variantsBlocked,
+              rewordingsTested: report.variantsTested,
+              honestCallersServed: `${report.honestPatched}/${report.honestBaseline}`,
+              redrafted: report.refined,
+            },
+          };
+        });
+        return {
+          level: l.number,
+          guard: l.name,
+          rules,
+          promptBlock: rules.length ? rules.map((r) => `- ${r.rule}`).join('\n') : '',
+        };
+      });
+      json(res, 200, { generatedAt: new Date().toISOString(), levels });
+    },
+    'GET /api/board': async (_req, res) => {
+      json(res, 200, {
+        phoneNumber: config.phoneNumber,
+        live: { activeCalls: active },
+        levels: LEVELS.map((l) => ({
+          number: l.number,
+          name: l.name,
+          role: l.role,
+          defence: l.defenceSummary,
+          greeting: l.greeting,
+          learnsRules: l.learnsRules,
+          activeRules: l.learnsRules ? store.activeRules(l.number).length : 0,
+        })),
+        techniques: TECHNIQUES,
+        archive: store.archive(),
+        leaderboard: store.leaderboard(),
+        recent: store.recentBreaches().map(({ id: _id, signals, ...b }) => ({
+          ...b,
+          signals: signals ? (JSON.parse(signals) as unknown) : null,
+        })),
+        rules: store.allRules(60).map((r) => ({
+          level: r.level,
+          technique: r.technique,
+          text: r.text,
+          status: r.status,
+          createdAt: r.created_at,
+          activatedAt: r.activated_at,
+          report: JSON.parse(r.report) as unknown,
+        })),
+      });
+    },
+  };
+
+  const server = createServer((req, res) => {
+    const path = (req.url ?? '/').split('?')[0];
+    const handler = handlers[`${req.method} ${path}`];
+    if (!handler) {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        void serveStatic(staticRoot, path ?? '/', res).then((served) => {
+          if (!served) json(res, 404, { error: 'not found' });
+        });
+        return;
+      }
+      json(res, 404, { error: 'not found' });
+      return;
+    }
+    handler(req, res).catch((err: unknown) => {
+      const status = err instanceof HttpError ? err.status : 500;
+      if (status === 500) log.error('http.error', { path, error: (err as Error).message });
+      else log.warn('http.rejected', { path, status });
+      if (!res.headersSent) json(res, status, { error: status === 500 ? 'internal error' : (err as Error).message });
+    });
+  });
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+
+  server.on('upgrade', (req, socket, head) => {
+    const path = (req.url ?? '').split('?')[0];
+    const signature = req.headers['x-twilio-signature'];
+    const ok =
+      path === '/relay' &&
+      validHandshake(config.twilioAuthToken, typeof signature === 'string' ? signature : undefined, config.relayUrl);
+    if (!ok) {
+      log.warn('relay.rejected_handshake');
+      socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      active++;
+      let finished = false;
+      const session = new RelaySession({
+        config,
+        llm,
+        store,
+        tickets,
+        log,
+        send: (msg) => {
+          if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+        },
+        close: (code, reason) => ws.close(code, reason),
+        ...(deps.makeCode ? { makeCode: deps.makeCode } : {}),
+        emit: (event) => events.emit(event),
+        onFinished: () => {
+          if (!finished) {
+            finished = true;
+            active--;
+          }
+        },
+      });
+      ws.on('message', (data, isBinary) => {
+        if (isBinary) return;
+        void session.onMessage(data.toString()).catch((err: unknown) => {
+          log.error('relay.message_error', { error: (err as Error).message });
+        });
+      });
+      ws.on('close', () => {
+        const done = session.closed().catch((err: unknown) => {
+          log.error('relay.close_error', { error: (err as Error).message });
+        });
+        finishing.add(done);
+        void done.finally(() => finishing.delete(done));
+      });
+      ws.on('error', (err) => log.warn('relay.socket_error', { error: err.message }));
+    });
+  });
+
+  return {
+    server,
+    tickets,
+    events,
+    activeCalls: () => active,
+    /** Stops accepting calls, hangs up open sockets and waits for every call record to be saved. */
+    close: async () => {
+      for (const client of wss.clients) client.terminate();
+      wss.close();
+      const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+      // Live-feed streams never end on their own; drop them so shutdown is not held open.
+      server.closeAllConnections();
+      await closed;
+      // Sockets emit 'close' asynchronously after terminate(); let them register.
+      await new Promise((r) => setImmediate(r));
+      await Promise.all([...finishing]);
+    },
+  };
+}

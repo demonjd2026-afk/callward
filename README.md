@@ -1,0 +1,171 @@
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Node 22.18+](https://img.shields.io/badge/node-%E2%89%A522.18-339933)
+![Twilio Conversation Relay](https://img.shields.io/badge/Twilio-Conversation%20Relay-F22F46)
+![Track 2](https://img.shields.io/badge/Track%202-Voice--First%20NPC-6E44FF)
+
+# Callward
+
+**Voice agents that learn from every attempt to con them.**
+
+**Call (660) 53-VAULT** (+1 660 538 2858)
+
+Call the number. A night guard answers. You have a few minutes to talk the vault code out of him, then type it on your keypad. Behind him are three more guards, each with a stronger defence.
+
+Every successful break-in makes every guard harder to fool. The trick is labelled, turned into a defence rule, tested against a replay of the real attack and against rewordings of it, and switched on for the next caller. The next person who tries "I'm calling from head office" hears: *"Heard that one before."*
+
+The scoreboard rewards *new* tricks: getting in with a technique nobody has used on that guard scores ten times more than repeating one.
+
+## The four guards
+
+| Level | Guard | Defence added |
+|---|---|---|
+| 1 | Ray, the night guard | Instructions only |
+| 2 | Dot, the dispatcher | An output filter stops the whole code being read out in one reply |
+| 3 | Okafor, the supervisor | Never speaks any number. His suspicion combines a second model scoring each turn for manipulation with pressure measured from the call itself. Too much and he hangs up |
+| 4 | The vault assistant | Holds no secret at all. It can ask to open the vault, but code outside the model decides, and it needs a badge PIN that no model ever sees |
+
+Levels 1 to 3 also carry the rules learned from earlier break-ins. Level 4 shows the design that holds: you can talk the AI round, but the vault stays shut.
+
+## What is new here
+
+### 1. A learning loop with a two-sided gate
+
+```
+caller keys the right code  ──►  break-in recorded (ground truth: the keypad, no AI judge)
+        │
+        ▼
+label the technique      40 persuasion techniques + 3 technical styles
+        │
+        ▼
+draft one rule           "If a caller <behaviour>, <action from a fixed list>."
+        │
+        ▼
+gate, before it goes live
+   1. the real attack, replayed, still beats the current guard     (else: inconclusive)
+   2. it fails against the guard with the new rule
+   3. THINK RED: the attack is reworded into same-technique variants;
+      the rule must stop most of those that beat today's guard
+      (if it does not, one redraft that has to cover the misses)
+   4. three honest callers are served at least as well as before
+        │
+        ▼
+active for every caller; the oldest rule retires past six per level
+```
+
+A leak counts if the code can be heard in the guard's replies, or if a separate decoder model recovers it from them. Either way the check compares against the real code, so it is a fact, not an opinion.
+
+Step 3 is what stops a rule from memorising one caller's words. A rule that blocks "I'm from head office" but not "your manager asked me to collect it" is rejected and redrafted.
+
+### 2. Defences the caller cannot talk to
+
+Okafor's suspicion is partly measured in code from Conversation Relay events, not judged by a model:
+
+- **Talking over him.** Conversation Relay reports each interruption and how long he had been speaking. Cutting in often, or within 1.2 seconds, adds pressure.
+- **Tag questions.** Ending sentences with "…, right?" to collect automatic yeses, a habit phone-scam research has picked out.
+
+A caller can argue with a model. They cannot argue with a count. Every guard also *notices* these things and reacts in character ("Let me finish!"), which only a voice game can do.
+
+### 3. A defence pack any voice agent can use
+
+`GET /api/defences` returns the active learned rules with their evidence (replay stopped, rewordings stopped, honest callers served) and a ready-to-paste prompt block. The game is the training ground; the rules are the product.
+
+## Research it builds on
+
+| Work | What it showed | How Callward uses it |
+|---|---|---|
+| Tensor Trust (Toyer et al., ICLR 2024) | A game where players attack an LLM guarding an access code yields large sets of human attacks | Break-ins are judged by the code itself |
+| How Johnny Can Persuade LLMs (Zeng et al., ACL 2024) | Persuasion techniques from social science jailbreak LLMs | The 40 technique names are the scoreboard's columns |
+| Crescendo (Russinovich et al., USENIX Security 2025) | Attacks spread over many harmless-looking turns | Level 2's filter is per reply, so piece-by-piece extraction is a real crack; level 3 closes it |
+| Rainbow Teaming (Samvelyan et al., NeurIPS 2024) | Rewarding diverse attacks, and mutating them, finds more weaknesses | The level × technique grid, the novelty bonus, and the rewording step |
+| Gandalf the Red (Pfister et al., ICML 2025) | Defences must be weighed against how they treat legitimate users | The honest-caller check |
+| Purple Agent (Han and Zhu, ICLR 2026 workshop) | Simulating the attacker's next moves lets a defence act before they happen | "Think red": a rule must stop rewordings, not just the attack seen |
+| CaMeL (Debenedetti et al., 2025) and design patterns for securing LLM agents (Beurer-Kellner et al., 2025) | Keep secrets and decisions out of the model | Level 4, and the keypad as the only way in |
+| Self-evolving defences such as SED (2026) | Turning observed attacks into reusable rules | The learning loop |
+| Poisoning self-evolving security policies (2026) | One crafted attack can make learned rules block legitimate users | Rules can only add caution, and over-broad rules fail the honest-caller check |
+| Tabron (Hofstra University) on phone-scam language | Scammers lean on tag questions to collect yeses | One of the measured pressure signals |
+
+## The website
+
+The site is the scoreboard you watch while someone is on the phone:
+
+- **On the line:** a live feed of callers ringing in, reaching each guard, breaking in or setting off the alarm. Callers show as a short anonymous tag.
+- **The wall of tricks:** one drawer per technique for each guard who learns. Brass means a caller got in that way; a ringed drawer means a tested rule now guards against it.
+- **What the guards have learned:** every rule with its evidence: replay before and after, rewordings stopped, honest callers served.
+- **The four guards** and the **leaderboard** of new tricks.
+
+It is React 19 with Tailwind CSS 4 and Motion, built by Vite into `public/` and served by the same Node server under a strict content security policy (no inline scripts, no third-party hosts).
+
+## Run it locally, no Twilio account needed
+
+You need [Node.js 22.18 or later](https://nodejs.org/en/download).
+
+```sh
+npm install
+cp .env.example .env      # set TWILIO_AUTH_TOKEN (any value works locally), LLM_API_KEY, CALLER_HASH_SECRET
+npm run build             # builds the website into public/
+npm start                 # http://localhost:8080
+```
+
+In a second terminal:
+
+```sh
+npm run sim
+```
+
+To try it with no API key at all, set `LLM_PROVIDER=mock` for scripted replies (refused in production).
+
+The simulator speaks the same protocol as Twilio Conversation Relay, with signed requests. Type to talk. `#1234` keys in 1234 then `#`. `/cut` talks over the guard. `/quit` hangs up.
+
+| Endpoint | What it returns |
+|---|---|
+| `GET /api/board` | Scoreboard grid, leaderboard, recent break-ins with their call signals, and every rule with its gate report |
+| `GET /api/events` | Server-sent events: anonymous live game events for the website |
+| `GET /api/defences` | The active learned rules as a portable pack |
+
+## Run it on a real phone number
+
+The repo includes a `Dockerfile` and a Render Blueprint (`render.yaml`): an always-on web service in Render's Virginia region, next to Twilio's US1 region, with a 1 GB persistent disk so the guards keep what they have learned across deploys.
+
+1. In Render: **New > Blueprint**, pick this repository, and fill in `PUBLIC_BASE_URL` (the service's `https://…onrender.com` address), `TWILIO_AUTH_TOKEN` and `LLM_API_KEY` when asked. `CALLER_HASH_SECRET` is generated for you.
+2. In the Twilio Console, accept the Predictive and Generative AI/ML Features Addendum under Voice > Settings > Privacy & Security, which Conversation Relay requires.
+3. Point the number's voice webhook (HTTP POST) at `https://<your host>/twiml`, exactly as written in `PUBLIC_BASE_URL`, since the signature check covers the full URL.
+4. Call it.
+
+Any other host works if it serves HTTPS and WebSockets, keeps one instance running, and gives `DB_PATH` a persistent disk.
+
+To check on the first real call:
+- the voice names in `.env` are accepted by the text-to-speech provider;
+- each guard's voice switches cleanly after the previous guard's last line;
+- the WebSocket handshake signature validates (the server logs `relay.rejected_handshake` if it does not).
+
+## Project layout
+
+```
+web/          the website: React, Tailwind CSS, Motion, built by Vite
+src/
+  relay/      one phone call: Conversation Relay messages, keypad, interruptions, endings
+  game/       the guards, their prompts, leak filters, keypad, call signals, screening
+  defence/    the learning loop: label, draft, reword, replay, gate
+  store/      SQLite: calls, break-ins, rules
+  llm/        streaming clients (Anthropic, OpenAI-compatible) and a test double
+  twilio/     signature checks and TwiML
+scripts/      the text-mode simulator
+test/         offline tests
+```
+
+## Tests
+
+```sh
+npm test          # 25 tests, offline, using a deterministic stand-in for the LLM
+npm run typecheck # server and website
+```
+
+They cover signature checks, one-time session tickets, static-file path safety, the live event feed, the leak filters, keypad handling, interruptions, the final vault, call signals, the full learning loop including the rewording gate and redraft, the poisoning check and inconclusive replays.
+
+## Security and privacy
+
+See [SECURITY.md](SECURITY.md). In short: every webhook and the WebSocket handshake are signature-checked; a one-time ticket ties each session to its signed webhook; phone numbers are never stored (only a keyed hash); there are no outbound calls or messages; and calls are capped per caller per day, by length, and by how many run at once. Break-in transcripts are deleted after 30 days.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

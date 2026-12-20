@@ -1,0 +1,176 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/wght.css';
+@import '@fontsource-variable/instrument-sans/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+
+/*
+ * Two shifts at the same vault.
+ * Day shift (light): the control room with the blinds up, cool paper and dark ink.
+ * Night shift (dark): the building at 3 a.m., steel panels and brass.
+ *
+ * ground  page background        panel   raised surface
+ * well    recessed surface       seam    hairlines and borders
+ * muted   secondary text         text    primary text
+ * brass   a break-in, the call to action
+ * ward    a learned, tested defence
+ * alarm   live line, failures
+ */
+:root {
+  color-scheme: light;
+  --c-ground: #f2f4f8;
+  --c-panel: #ffffff;
+  --c-well: #e4e9f1;
+  --c-seam: #cdd5e1;
+  --c-muted: #55647b;
+  --c-text: #0d1b2a;
+  --c-brass: #96660a;
+  --c-brass-fill: #e0b04a;
+  --c-on-brass: #0d1b2a;
+  --c-ward: #0a7b75;
+  --c-alarm: #c22f38;
+  --c-glow: rgb(224 176 74 / 0.28);
+  --c-shadow: 0 1px 2px rgb(13 27 42 / 0.06), 0 12px 32px -12px rgb(13 27 42 / 0.18);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --c-ground: #0b1724;
+    --c-panel: #13233a;
+    --c-well: #08111c;
+    --c-seam: #283c57;
+    --c-muted: #93a6c0;
+    --c-text: #eef2f7;
+    --c-brass: #e7b850;
+    --c-brass-fill: #e0b04a;
+    --c-on-brass: #0d1b2a;
+    --c-ward: #5fd0c9;
+    --c-alarm: #f2636a;
+    --c-glow: rgb(224 176 74 / 0.1);
+    --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.6);
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-ground: #0b1724;
+  --c-panel: #13233a;
+  --c-well: #08111c;
+  --c-seam: #283c57;
+  --c-muted: #93a6c0;
+  --c-text: #eef2f7;
+  --c-brass: #e7b850;
+  --c-brass-fill: #e0b04a;
+  --c-on-brass: #0d1b2a;
+  --c-ward: #5fd0c9;
+  --c-alarm: #f2636a;
+  --c-glow: rgb(224 176 74 / 0.1);
+  --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-ground: var(--c-ground);
+  --color-panel: var(--c-panel);
+  --color-well: var(--c-well);
+  --color-seam: var(--c-seam);
+  --color-muted: var(--c-muted);
+  --color-text: var(--c-text);
+  --color-brass: var(--c-brass);
+  --color-brass-fill: var(--c-brass-fill);
+  --color-on-brass: var(--c-on-brass);
+  --color-ward: var(--c-ward);
+  --color-alarm: var(--c-alarm);
+  --font-display: 'Bricolage Grotesque Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --shadow-panel: var(--c-shadow);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    background: var(--c-ground);
+    color: var(--c-text);
+    font-family: var(--font-sans);
+    font-feature-settings: 'tnum' 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    min-height: 100dvh;
+    background: radial-gradient(900px 520px at 88% -8%, var(--c-glow), transparent 65%) no-repeat, var(--c-ground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--c-brass);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  ::selection {
+    background: rgb(224 176 74 / 0.4);
+  }
+}
+
+/* A drawer in the wall: a small face with a keyhole. */
+.drawer {
+  position: relative;
+  aspect-ratio: 1.45 / 1;
+  border-radius: 3px;
+  background: var(--c-panel);
+  box-shadow: inset 0 0 0 1px var(--c-seam);
+}
+.drawer::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 4px;
+  height: 4px;
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--c-seam);
+}
+.drawer[data-state='opened'],
+.drawer[data-state='guarded'] {
+  background: var(--c-brass-fill);
+  box-shadow: none;
+}
+.drawer[data-state='opened']::after {
+  background: rgb(13 27 42 / 0.55);
+}
+.drawer[data-state='guarded'] {
+  box-shadow: inset 0 0 0 2.5px var(--c-ward);
+}
+.drawer[data-state='guarded']::after {
+  width: 6px;
+  height: 6px;
+  background: var(--c-ward);
+}
+.drawer[aria-pressed='true'] {
+  outline: 2px solid var(--c-text);
+  outline-offset: 2px;
+}
+
+/* Voice bars in the example call. */
+.voice-bar {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  height: 4px;
+}
+.voice[data-on='true'] .voice-bar {
+  animation: voice 0.9s ease-in-out infinite;
+}
+.voice .voice-bar:nth-child(2) { animation-delay: 0.15s; }
+.voice .voice-bar:nth-child(3) { animation-delay: 0.3s; }
+.voice .voice-bar:nth-child(4) { animation-delay: 0.45s; }
+.voice .voice-bar:nth-child(5) { animation-delay: 0.6s; }
+@keyframes voice {
+  0%, 100% { height: 4px; }
+  50% { height: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
