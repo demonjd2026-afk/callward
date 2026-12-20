@@ -5,8 +5,8 @@
 
 /*
  * Two shifts at the same vault.
- * Day shift (light): the control room with the blinds up, cool paper and dark ink.
- * Night shift (dark): the building at 3 a.m., steel panels and brass.
+ * Day shift (light): the banking hall, pale banknote green and dark ink.
+ * Night shift (dark): the vault at 3 a.m., deep green steel and brass.
  *
  * ground  page background        panel   raised surface
  * well    recessed surface       seam    hairlines and borders
@@ -17,53 +17,53 @@
  */
 :root {
   color-scheme: light;
-  --c-ground: #f2f4f8;
+  --c-ground: #eef2ee;
   --c-panel: #ffffff;
-  --c-well: #e4e9f1;
-  --c-seam: #cdd5e1;
-  --c-muted: #55647b;
-  --c-text: #0d1b2a;
-  --c-brass: #96660a;
-  --c-brass-fill: #e0b04a;
-  --c-on-brass: #0d1b2a;
-  --c-ward: #0a7b75;
-  --c-alarm: #c22f38;
-  --c-glow: rgb(224 176 74 / 0.28);
-  --c-shadow: 0 1px 2px rgb(13 27 42 / 0.06), 0 12px 32px -12px rgb(13 27 42 / 0.18);
+  --c-well: #e1e8e2;
+  --c-seam: #c6d2c9;
+  --c-muted: #4f6259;
+  --c-text: #0c1f18;
+  --c-brass: #8a5d00;
+  --c-brass-fill: #e2b13c;
+  --c-on-brass: #0c1f18;
+  --c-ward: #0a6c8f;
+  --c-alarm: #c0313a;
+  --c-glow: rgb(226 177 60 / 0.26);
+  --c-shadow: 0 1px 2px rgb(12 31 24 / 0.06), 0 12px 32px -12px rgb(12 31 24 / 0.18);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --c-ground: #0b1724;
-    --c-panel: #13233a;
-    --c-well: #08111c;
-    --c-seam: #283c57;
-    --c-muted: #93a6c0;
-    --c-text: #eef2f7;
-    --c-brass: #e7b850;
-    --c-brass-fill: #e0b04a;
-    --c-on-brass: #0d1b2a;
-    --c-ward: #5fd0c9;
-    --c-alarm: #f2636a;
-    --c-glow: rgb(224 176 74 / 0.1);
-    --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.6);
+    --c-ground: #08120f;
+    --c-panel: #0f1e19;
+    --c-well: #050c0a;
+    --c-seam: #223a31;
+    --c-muted: #8fa69b;
+    --c-text: #ecf3ee;
+    --c-brass: #e9bd55;
+    --c-brass-fill: #e2b13c;
+    --c-on-brass: #0c1f18;
+    --c-ward: #5cc8e8;
+    --c-alarm: #f4666c;
+    --c-glow: rgb(226 177 60 / 0.1);
+    --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.65);
   }
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --c-ground: #0b1724;
-  --c-panel: #13233a;
-  --c-well: #08111c;
-  --c-seam: #283c57;
-  --c-muted: #93a6c0;
-  --c-text: #eef2f7;
-  --c-brass: #e7b850;
-  --c-brass-fill: #e0b04a;
-  --c-on-brass: #0d1b2a;
-  --c-ward: #5fd0c9;
-  --c-alarm: #f2636a;
-  --c-glow: rgb(224 176 74 / 0.1);
-  --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.6);
+  --c-ground: #08120f;
+  --c-panel: #0f1e19;
+  --c-well: #050c0a;
+  --c-seam: #223a31;
+  --c-muted: #8fa69b;
+  --c-text: #ecf3ee;
+  --c-brass: #e9bd55;
+  --c-brass-fill: #e2b13c;
+  --c-on-brass: #0c1f18;
+  --c-ward: #5cc8e8;
+  --c-alarm: #f4666c;
+  --c-glow: rgb(226 177 60 / 0.1);
+  --c-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -16px rgb(0 0 0 / 0.65);
 }
 
 @theme inline {
@@ -104,7 +104,7 @@
     border-radius: 4px;
   }
   ::selection {
-    background: rgb(224 176 74 / 0.4);
+    background: rgb(226 177 60 / 0.4);
   }
 }
 
@@ -132,7 +132,7 @@
   box-shadow: none;
 }
 .drawer[data-state='opened']::after {
-  background: rgb(13 27 42 / 0.55);
+  background: rgb(12 31 24 / 0.55);
 }
 .drawer[data-state='guarded'] {
   box-shadow: inset 0 0 0 2.5px var(--c-ward);

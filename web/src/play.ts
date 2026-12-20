@@ -126,6 +126,10 @@ function reduce(state: PlayState, action: Action): PlayState {
   }
 }
 
+export function stopSpeech(): void {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+}
+
 function speak(text: string, level: number): void {
   if (!('speechSynthesis' in window) || !text.trim()) return;
   const utterance = new SpeechSynthesisUtterance(text);
@@ -144,9 +148,10 @@ export function usePlay(readAloud: boolean) {
   const aloud = useRef(readAloud);
   aloud.current = readAloud;
 
-  const stopSpeech = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  };
+  // Turning the sound off silences the guard mid-sentence.
+  useEffect(() => {
+    if (!readAloud) stopSpeech();
+  }, [readAloud]);
 
   const hangUp = useCallback(() => {
     socket.current?.close();
@@ -173,10 +178,9 @@ export function usePlay(readAloud: boolean) {
         const last = msg.last === true;
         speaking.current ??= { since: Date.now(), text: '' };
         speaking.current.text += token;
-        if (last) {
-          if (aloud.current) speak(speaking.current.text, level.current);
-          speaking.current = null;
-        }
+        // Each piece is a whole phrase, so the guard starts talking before the reply is finished.
+        if (aloud.current) speak(token, level.current);
+        if (last) speaking.current = null;
         dispatch({ type: 'token', token, last });
       } else if (msg.type === 'game') {
         const event = msg.event as { type: string; level?: number; guard?: string; caller?: string };
@@ -218,10 +222,10 @@ export function usePlay(readAloud: boolean) {
   const say = useCallback((text: string) => {
     const clean = text.trim().slice(0, 500);
     if (!clean) return;
+    stopSpeech();
     if (speaking.current) {
       send({ type: 'interrupt', heardChars: speaking.current.text.length, ms: Date.now() - speaking.current.since });
       speaking.current = null;
-      stopSpeech();
       dispatch({ type: 'cut' });
     }
     send({ type: 'prompt', text: clean });

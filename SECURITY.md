@@ -21,6 +21,7 @@ Callers are expected to attack the guards. That is the game. What they must not 
 - Phone numbers and browser addresses are never stored or logged. Callers are recognised by an HMAC of their number with a server secret; the scoreboard shows only the first four characters of it.
 - Transcripts are stored only for levels a caller broke into, because the learning loop replays them. They are deleted after 30 days; the technique label and score stay.
 - Each guard keeps a short note about each caller's past calls, so it can remember them next time.
+- Browser play never sends audio to this server. The guard's voice and the optional microphone button use the browser's own speech features; only the recognised text is sent, exactly as if it had been typed. Some browsers, Chrome among them, send microphone audio to their vendor's speech service to recognise it. The microphone is used only while its button is pressed on.
 
 ## Reporting a problem
 

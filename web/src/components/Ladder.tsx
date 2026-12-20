@@ -1,3 +1,4 @@
+import { LockOpen, Vault } from 'lucide-react';
 import type { Level } from '../api';
 
 /** The building, vault at the top. Shows where the caller is; the guard file beside it has the detail. */
@@ -20,7 +21,7 @@ export function Ladder({ levels, current, cleared, live }: { levels: Level[]; cu
                   done ? 'bg-brass-fill text-on-brass' : here ? 'border-2 border-brass text-brass' : 'border border-seam text-muted'
                 }`}
               >
-                {done ? '✓' : level.number}
+                {done ? <LockOpen className="size-3.5" aria-label="beaten" /> : level.number === 4 ? <Vault className="size-3.5" aria-label="the vault" /> : level.number}
               </span>
               <div className="min-w-0">
                 <p className="truncate font-display font-semibold">{name}</p>
@@ -54,7 +55,7 @@ export function Steps({ levels, current, cleared, live }: { levels: Level[]; cur
                 done ? 'bg-brass-fill text-on-brass' : here ? 'border-2 border-brass text-brass' : 'border border-seam text-muted'
               }`}
             >
-              {done ? '✓' : level.number}
+              {done ? <LockOpen className="size-3.5" aria-label="beaten" /> : level.number === 4 ? <Vault className="size-3.5" aria-label="the vault" /> : level.number}
             </span>
             {level.number < levels.length ? <i aria-hidden="true" className={`h-px w-3 ${done ? 'bg-brass-fill' : 'bg-seam'}`} /> : null}
           </li>

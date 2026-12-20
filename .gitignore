@@ -3,5 +3,5 @@ node_modules/
 data/*.db
 data/*.db-*
 .DS_Store
-public/
+/public/
 evals/results/stand-in.*

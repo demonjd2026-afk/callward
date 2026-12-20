@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { BellRing, Gauge, GraduationCap, KeyRound, Trophy } from 'lucide-react';
 import type { Board } from '../api';
 import type { PlayState } from '../play';
 
@@ -14,7 +15,10 @@ function Tries({ left }: { left: number }) {
   return (
     <div>
       <div className="flex items-center justify-between text-sm">
-        <span className="text-muted">Wrong codes before the alarm</span>
+        <span className="flex items-center gap-2 text-muted">
+          <BellRing className="size-4" aria-hidden="true" />
+          Wrong codes before the alarm
+        </span>
         <span className="font-mono font-semibold">{left}</span>
       </div>
       <div className="mt-2 flex gap-1.5" aria-hidden="true">
@@ -33,7 +37,10 @@ function Patience({ name, pressure }: { name: string; pressure: { value: number;
   return (
     <div>
       <div className="flex items-center justify-between text-sm">
-        <span className="text-muted">{name}’s patience</span>
+        <span className="flex items-center gap-2 text-muted">
+          <Gauge className="size-4" aria-hidden="true" />
+          {name}’s patience
+        </span>
         <span className={`font-semibold ${used >= 0.8 ? 'text-alarm' : ''}`}>{word}</span>
       </div>
       <div
@@ -100,7 +107,10 @@ export function GuardFile({ board, state }: { board: Board; state: PlayState }) 
         ) : null}
 
         <div>
-          <h3 className="text-sm font-semibold">What callers have taught {number === 4 ? 'it' : name}</h3>
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <GraduationCap className="size-4 text-ward" aria-hidden="true" />
+            What callers have taught {number === 4 ? 'it' : name}
+          </h3>
           {!level.learnsRules ? (
             <p className="mt-1.5 text-sm leading-snug text-muted">Nothing, by design. It holds no code, so there is nothing to talk out of it.</p>
           ) : learned.length === 0 ? (
@@ -119,7 +129,10 @@ export function GuardFile({ board, state }: { board: Board; state: PlayState }) 
 
         {level.learnsRules ? (
           <div>
-            <h3 className="text-sm font-semibold">Ways in that have worked</h3>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <KeyRound className="size-4 text-brass" aria-hidden="true" />
+              Ways in that have worked
+            </h3>
             <p className="mt-1.5 text-sm leading-snug text-muted">
               {worked.length} of {board.techniques.length} known tricks. A new one scores <b className="font-semibold text-text">{NEW_POINTS * number}</b>, a repeat{' '}
               {REPEAT_POINTS * number}.
@@ -142,7 +155,10 @@ export function GuardFile({ board, state }: { board: Board; state: PlayState }) 
 
         {mine.length > 0 ? (
           <div>
-            <h3 className="text-sm font-semibold">This call</h3>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <Trophy className="size-4 text-brass" aria-hidden="true" />
+              This call
+            </h3>
             <ul className="mt-2 flex flex-col gap-1.5 text-sm">
               {mine.map((b) => {
                 const guard = board.levels.find((l) => l.number === b.level);

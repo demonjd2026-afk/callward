@@ -55,11 +55,11 @@ export function Landing({ board, theme, onEnter }: { board: Board | null; theme:
             </a>
           </div>
           <p className="pointer-events-auto mt-5 text-sm text-muted">
-            Played by typing, here in your browser.
+            Talk or type, here in your browser.
             {phone ? (
               <>
                 {' '}
-                Or by voice: phone{' '}
+                Or by phone:{' '}
                 <a href={`tel:${phone}`} className="font-semibold text-text underline decoration-seam underline-offset-4">
                   {formatUsNumber(phone)}
                 </a>

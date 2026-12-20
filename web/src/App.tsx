@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Activity, Code, KeyRound, Moon, Phone, ShieldCheck, Sun } from 'lucide-react';
 import { formatUsNumber, useGame } from './api';
 import { usePlay } from './play';
 import { useTheme } from './theme';
@@ -16,10 +17,10 @@ import { Builders } from './components/Builders';
 const REPO = 'https://github.com/demonjd2026-afk/callward';
 
 const VIEWS = [
-  { id: 'play', label: 'Play' },
-  { id: 'board', label: 'Live board' },
-  { id: 'rules', label: 'Learned rules' },
-  { id: 'builders', label: 'For builders' },
+  { id: 'play', label: 'Play', Icon: Phone },
+  { id: 'board', label: 'Live board', Icon: Activity },
+  { id: 'rules', label: 'Learned rules', Icon: ShieldCheck },
+  { id: 'builders', label: 'For builders', Icon: Code },
 ] as const;
 type View = (typeof VIEWS)[number]['id'] | 'home';
 
@@ -45,9 +46,9 @@ function Logo() {
   return (
     <a href="#home" className="flex items-center gap-2.5">
       <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true">
-        <rect width="32" height="32" rx="7" fill="#0D1B2A" />
-        <rect x="7.5" y="7.5" width="17" height="17" rx="3" fill="none" stroke="#E0B04A" strokeWidth="2.5" />
-        <circle cx="16" cy="16" r="3.5" fill="#E0B04A" />
+        <rect width="32" height="32" rx="7" fill="#0C1F18" />
+        <rect x="7.5" y="7.5" width="17" height="17" rx="3" fill="none" stroke="#E2B13C" strokeWidth="2.5" />
+        <circle cx="16" cy="16" r="3.5" fill="#E2B13C" />
       </svg>
       <span className="flex flex-col">
         <span className="font-display text-xl leading-none font-bold tracking-tight">Callward</span>
@@ -67,16 +68,7 @@ function ThemeToggle({ theme, toggle }: { theme: 'light' | 'dark'; toggle: () =>
       title={`Switch to ${next}`}
       className="grid size-10 cursor-pointer place-items-center rounded-full border border-seam transition-colors hover:border-text"
     >
-      <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        {theme === 'dark' ? (
-          <>
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" />
-          </>
-        ) : (
-          <path d="M20 14.2A8 8 0 0 1 9.8 4a8 8 0 1 0 10.2 10.2Z" strokeLinejoin="round" />
-        )}
-      </svg>
+      {theme === 'dark' ? <Sun className="size-5" aria-hidden="true" /> : <Moon className="size-5" aria-hidden="true" />}
     </button>
   );
 }
@@ -84,7 +76,20 @@ function ThemeToggle({ theme, toggle }: { theme: 'light' | 'dark'; toggle: () =>
 export function App() {
   const view = useView();
   const { board, events, error, connected } = useGame();
-  const [readAloud, setReadAloud] = useState(false);
+  const [readAloud, setReadAloud] = useState(() => {
+    try {
+      return localStorage.getItem('callward-sound') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('callward-sound', readAloud ? 'on' : 'off');
+    } catch {
+      // Private browsing: the choice lasts for this visit only.
+    }
+  }, [readAloud]);
   const { state, start, say, keyIn, hangUp } = usePlay(readAloud);
   const activeCalls = board?.live.activeCalls ?? 0;
   const phone = board?.phoneNumber ?? '';
@@ -103,8 +108,9 @@ export function App() {
                 key={v.id}
                 href={`#${v.id}`}
                 aria-current={view === v.id ? 'page' : undefined}
-                className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${view === v.id ? 'bg-text text-ground' : 'text-muted hover:text-text'}`}
+                className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${view === v.id ? 'bg-text text-ground' : 'text-muted hover:text-text'}`}
               >
+                <v.Icon className="size-4" aria-hidden="true" />
                 {v.label}
                 {v.id === 'play' && live ? <span className="ml-2 inline-block size-1.5 animate-pulse rounded-full bg-alarm align-middle" aria-label="call in progress" /> : null}
               </a>
@@ -157,11 +163,17 @@ export function App() {
                       {board.archive.filter((c) => c.level <= 3).length}
                       <span className="text-sm font-medium text-muted"> / {learners.length * board.techniques.length}</span>
                     </dd>
-                    <dt className="mt-0.5 text-xs text-muted">tricks that have worked</dt>
+                    <dt className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                      <KeyRound className="size-3.5" aria-hidden="true" />
+                      tricks that have worked
+                    </dt>
                   </div>
                   <div className="rounded-xl border border-seam bg-panel p-4">
                     <dd className="font-display text-2xl font-bold text-ward">{learners.reduce((n, l) => n + l.activeRules, 0)}</dd>
-                    <dt className="mt-0.5 text-xs text-muted">learned rules on duty</dt>
+                    <dt className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                      <ShieldCheck className="size-3.5" aria-hidden="true" />
+                      learned rules on duty
+                    </dt>
                   </div>
                 </dl>
               ) : null}
@@ -206,8 +218,9 @@ export function App() {
             key={v.id}
             href={`#${v.id}`}
             aria-current={view === v.id ? 'page' : undefined}
-            className={`py-3.5 text-center text-xs font-semibold ${view === v.id ? 'text-brass' : 'text-muted'}`}
+            className={`flex flex-col items-center gap-1 py-2.5 text-center text-[0.7rem] font-semibold ${view === v.id ? 'text-brass' : 'text-muted'}`}
           >
+            <v.Icon className="size-5" aria-hidden="true" />
             {v.label}
           </a>
         ))}

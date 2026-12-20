@@ -1,4 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { KeyRound, MessageCircle, PhoneIncoming, PhoneOff, ShieldCheck } from 'lucide-react';
 import type { GameEvent } from '../api';
 import { since } from '../api';
 
@@ -35,11 +36,19 @@ function describe(e: GameEvent): { text: string; tone: 'plain' | 'brass' | 'ward
 }
 
 const TONE: Record<string, string> = {
-  plain: 'bg-muted',
-  brass: 'bg-brass-fill',
-  ward: 'bg-ward',
-  alarm: 'bg-alarm',
+  plain: 'text-muted',
+  brass: 'text-brass',
+  ward: 'text-ward',
+  alarm: 'text-alarm',
 };
+
+const ICON = {
+  'call.start': PhoneIncoming,
+  level: MessageCircle,
+  breach: KeyRound,
+  'call.end': PhoneOff,
+  rule: ShieldCheck,
+} as const;
 
 export function Switchboard({ events, connected, activeCalls }: { events: GameEvent[]; connected: boolean; activeCalls: number }) {
   const reduce = useReducedMotion();
@@ -62,6 +71,7 @@ export function Switchboard({ events, connected, activeCalls }: { events: GameEv
           <AnimatePresence initial={false}>
             {events.slice(0, 9).map((e) => {
               const { text, tone } = describe(e);
+              const Icon = ICON[e.type];
               return (
                 <motion.li
                   key={e.id}
@@ -69,11 +79,11 @@ export function Switchboard({ events, connected, activeCalls }: { events: GameEv
                   initial={reduce ? false : { opacity: 0, x: -8 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ duration: 0.25 }}
-                  className="grid grid-cols-[10px_1fr_auto] items-baseline gap-3"
+                  className="grid grid-cols-[1rem_1fr_auto] items-start gap-3 text-sm"
                 >
-                  <span className={`size-2 rounded-full ${TONE[tone]}`} aria-hidden="true" />
+                  <Icon className={`mt-0.5 size-4 ${TONE[tone]}`} aria-hidden="true" />
                   <span>{text}</span>
-                  <time className="text-sm text-muted" dateTime={new Date(e.at).toISOString()}>
+                  <time className="text-xs text-muted" dateTime={new Date(e.at).toISOString()}>
                     {since(e.at)}
                   </time>
                 </motion.li>

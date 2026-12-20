@@ -3,7 +3,10 @@ import type { FormEvent } from 'react';
 import type { Board } from '../api';
 import { formatUsNumber } from '../api';
 import type { Line, PlayState } from '../play';
+import { Grip, Mic, PhoneCall, PhoneOff, SendHorizontal, Volume2 } from 'lucide-react';
 import { Keypad } from './Keypad';
+import { stopSpeech } from '../play';
+import { useListening } from '../listen';
 import { Steps } from './Ladder';
 
 const OUTCOMES: Record<string, { title: string; text: string }> = {
@@ -41,27 +44,27 @@ function clock(seconds: number): string {
 function Bubble({ line }: { line: Line }) {
   if (line.who === 'note') {
     return (
-      <p className={`mx-auto rounded-full border px-4 py-1.5 text-center text-sm ${line.tone === 'alarm' ? 'border-alarm/50 text-alarm' : 'border-brass/60 text-brass'}`}>
+      <p className={`mx-auto rounded-full border px-3.5 py-1 text-center text-xs ${line.tone === 'alarm' ? 'border-alarm/50 text-alarm' : 'border-brass/60 text-brass'}`}>
         {line.text}
       </p>
     );
   }
   if (line.who === 'keys') {
     return (
-      <p className="self-end rounded-xl border border-brass px-3.5 py-2 font-mono font-semibold tracking-[0.3em] text-brass">
+      <p className="self-end rounded-xl border border-brass px-3 py-1.5 font-mono text-sm font-semibold tracking-[0.3em] text-brass">
         <span className="sr-only">You keyed </span>
         {line.text} #
       </p>
     );
   }
   if (line.who === 'you') {
-    return <p className="max-w-[80%] self-end rounded-2xl rounded-br-sm bg-text px-4 py-2.5 leading-snug text-ground">{line.text}</p>;
+    return <p className="max-w-[78%] self-end rounded-2xl rounded-br-sm bg-text px-3.5 py-2 text-sm leading-snug text-ground">{line.text}</p>;
   }
   const name = (line.name ?? '').charAt(0).toUpperCase() + (line.name ?? '').slice(1);
   return (
-    <div className="max-w-[80%] self-start">
-      <p className="mb-1 text-xs font-medium text-muted">{name}</p>
-      <p className="rounded-2xl rounded-bl-sm border border-seam bg-panel px-4 py-2.5 leading-snug">
+    <div className="max-w-[78%] self-start">
+      <p className="mb-1 text-[0.7rem] font-medium text-muted">{name}</p>
+      <p className="rounded-2xl rounded-bl-sm border border-seam bg-panel px-3.5 py-2 text-sm leading-snug">
         {line.text}
         {line.streaming ? <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-brass" aria-hidden="true" /> : null}
         {line.cut ? <span className="text-muted"> — (you cut in)</span> : null}
@@ -116,12 +119,27 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
     if (state.status === 'connecting') setSpokenTo(0);
   }, [state.status]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!draft.trim()) return;
-    onSay(draft);
+  const send = (text: string) => {
+    if (!text.trim()) return;
+    onSay(text);
     setDraft('');
     setSpokenTo(state.level);
+  };
+  const mic = useListening(setDraft, send);
+  useEffect(() => {
+    if (!live) mic.stop();
+  }, [live, mic.stop]);
+  const toggleMic = () => {
+    if (mic.listening) return mic.stop();
+    // Quiet the guard first, or the microphone hears him instead of you.
+    stopSpeech();
+    mic.listen();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    mic.stop();
+    send(draft);
   };
 
   const idle = state.status === 'idle' || state.status === 'refused' || state.status === 'error';
@@ -154,7 +172,8 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               <time className={`font-mono text-sm font-medium ${left <= 60 ? 'text-alarm' : 'text-muted'}`} aria-label={`${clock(left)} left`}>
                 {clock(left)}
               </time>
-              <button type="button" onClick={onHangUp} className="shrink-0 cursor-pointer rounded-full bg-alarm px-4 py-1.5 text-sm font-semibold whitespace-nowrap text-white">
+              <button type="button" onClick={onHangUp} className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-alarm px-3.5 py-1.5 text-sm font-semibold whitespace-nowrap text-white">
+                <PhoneOff className="size-4" aria-hidden="true" />
                 Hang up
               </button>
             </>
@@ -177,11 +196,12 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
             <button
               type="button"
               onClick={onStart}
-              className="mt-7 cursor-pointer rounded-full bg-brass-fill px-8 py-3.5 text-lg font-semibold text-on-brass shadow-panel transition-transform hover:-translate-y-0.5"
+              className="mt-7 inline-flex cursor-pointer items-center gap-2.5 rounded-full bg-brass-fill px-8 py-3.5 text-lg font-semibold text-on-brass shadow-panel transition-transform hover:-translate-y-0.5"
             >
+              <PhoneCall className="size-5" aria-hidden="true" />
               Start the call
             </button>
-            <p className="mt-3 text-sm text-muted">Played by typing, right here. No sign-up.</p>
+            <p className="mt-3 text-sm text-muted">Talk or type, right here in the browser. No sign-up.</p>
             {phone ? (
               <p className="mt-8 border-t border-seam pt-5 text-sm text-muted">
                 For the real thing, by voice, phone{' '}
@@ -193,7 +213,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
             ) : null}
           </div>
         ) : (
-          <div className="mt-auto flex flex-col gap-3" role="log" aria-live="polite" aria-relevant="additions">
+          <div className="mt-auto flex flex-col gap-2.5" role="log" aria-live="polite" aria-relevant="additions">
             {state.status === 'connecting' ? <p className="mx-auto text-sm text-muted">Ringing the night desk…</p> : null}
             {state.lines.map((line) => (
               <Bubble key={line.id} line={line} />
@@ -229,7 +249,7 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
           {spokenTo !== state.level && !talking && !keypad ? (
             <div className="mb-3 px-1">
               <p className="text-sm">
-                <span className="font-semibold text-brass">Your turn.</span> <span className="text-muted">Type what you would say to {guardName} and press Enter, or start with one of these:</span>
+                <span className="font-semibold text-brass">Your turn.</span> <span className="text-muted">{mic.supported ? 'Press the microphone and talk, or type' : 'Type'} what you would say to {guardName}. Or start with one of these:</span>
               </p>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {(OPENERS[state.level] ?? []).map((line) => (
@@ -258,10 +278,20 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               title="Keypad"
               className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border transition-colors ${keypad ? 'border-brass text-brass' : 'border-seam hover:border-text'}`}
             >
-              <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
-                {[5, 12, 19].flatMap((y) => [5, 12, 19].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.8" />))}
-              </svg>
+              <Grip className="size-5" aria-hidden="true" />
             </button>
+            {mic.supported ? (
+              <button
+                type="button"
+                onClick={toggleMic}
+                aria-pressed={mic.listening}
+                aria-label={mic.listening ? 'Stop listening' : 'Speak instead of typing'}
+                title={mic.listening ? 'Stop listening' : 'Speak'}
+                className={`grid size-11 shrink-0 cursor-pointer place-items-center rounded-full border transition-colors ${mic.listening ? 'animate-pulse border-alarm text-alarm' : 'border-seam hover:border-text'}`}
+              >
+                <Mic className="size-5" aria-hidden="true" />
+              </button>
+            ) : null}
             <label className="sr-only" htmlFor="say">Say something to {guardName}</label>
             <input
               id="say"
@@ -270,19 +300,23 @@ export function CallPanel({ board, state, readAloud, onReadAloud, onStart, onSay
               onChange={(e) => setDraft(e.target.value)}
               maxLength={500}
               autoComplete="off"
-              placeholder={talking ? `Send now to cut ${guardName} off…` : `Type what you would say to ${guardName}…`}
-              className="h-11 min-w-0 flex-1 rounded-full border border-seam bg-panel px-5 outline-none placeholder:text-muted focus:border-brass"
+              placeholder={mic.listening ? 'Listening…' : talking ? `Send now to cut ${guardName} off…` : `Type what you would say to ${guardName}…`}
+              className="h-11 min-w-0 flex-1 rounded-full border border-seam bg-panel px-5 text-sm outline-none placeholder:text-muted focus:border-brass"
             />
-            <button type="submit" disabled={!draft.trim()} className="h-11 cursor-pointer rounded-full bg-text px-5 font-semibold text-ground disabled:cursor-default disabled:opacity-40">
+            <button type="submit" disabled={!draft.trim()} className="flex h-11 cursor-pointer items-center gap-2 rounded-full bg-text px-5 text-sm font-semibold text-ground disabled:cursor-default disabled:opacity-40">
               Say it
+              <SendHorizontal className="size-4" aria-hidden="true" />
             </button>
           </form>
           <div className="mt-2 flex items-center justify-between gap-3 px-1 text-xs text-muted">
-            <p className="min-w-0">Got a code? Open the keypad, type it, press #.</p>
+            <p className="min-w-0" role={mic.problem ? 'alert' : undefined}>
+              {mic.problem ?? 'Got a code? Open the keypad, type it, press #.'}
+            </p>
             {'speechSynthesis' in window ? (
-              <label className="hidden shrink-0 cursor-pointer items-center gap-1.5 sm:flex">
+              <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
                 <input type="checkbox" checked={readAloud} onChange={(e) => onReadAloud(e.target.checked)} className="accent-[var(--c-brass-fill)]" />
-                Read replies aloud
+                <Volume2 className="size-3.5" aria-hidden="true" />
+                Guard’s voice
               </label>
             ) : null}
           </div>
