@@ -13,6 +13,7 @@
     "dev:web": "vite",
     "build": "vite build",
     "sim": "node scripts/simulate.ts",
+    "eval": "node scripts/eval.ts",
     "test": "node --test --test-reporter=spec \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json"
   },

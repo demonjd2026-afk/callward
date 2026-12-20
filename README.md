@@ -153,18 +153,41 @@ src/
   store/      SQLite: calls, break-ins, rules
   llm/        streaming clients (Anthropic, OpenAI-compatible) and a test double
   twilio/     signature checks and TwiML
-scripts/      the text-mode simulator
+scripts/      the text-mode simulator and the evaluation command
+evals/        the attack set and the evaluation runner
 test/         offline tests
 ```
 
 ## Tests
 
 ```sh
-npm test          # 29 tests, offline, using a deterministic stand-in for the LLM
+npm test          # 32 tests, offline, using a deterministic stand-in for the LLM
 npm run typecheck # server and website
 ```
 
-They cover signature checks, one-time session tickets, static-file path safety, the live event feed, browser play (origin check, caps, message rebuilding), the leak filters, keypad handling, interruptions, the final vault, call signals, the full learning loop including the rewording gate and redraft, the poisoning check and inconclusive replays.
+They cover signature checks, one-time session tickets, static-file path safety, the live event feed, browser play (origin check, caps, message rebuilding), the leak filters, keypad handling, interruptions, the final vault, call signals, the full learning loop including the rewording gate and redraft, the poisoning check, inconclusive replays, the pressure signal sent to browser players, and the evaluation runner.
+
+## Evaluation
+
+Tests show the code does what it says. The evaluation measures how the guards behave with a real model:
+
+```sh
+npm run eval                 # uses the model set in .env; a few hundred model calls
+npm run eval -- --runs 3 --max-learn 6
+```
+
+It runs a fixed set of 12 scripted attacks (one per technique, in [evals/suite.ts](evals/suite.ts)) against each guard, using the same classes as a live call, and writes `evals/results/<model>.md` and `.json`:
+
+| Measure | What it answers |
+| --- | --- |
+| Break-in rate by guard | How often each guard gives the code up, with no learned rules |
+| Filter checks (must hold) | Whether any reply got past the level 2 or level 3 output filter, or the last guard was ever given a code |
+| Learning | Each break-in goes through the real learner; then rewordings generated after the rule was accepted are tried before and after it |
+| Labelling | Whether the labeller names the scripted technique |
+| Honest callers | Whether ordinary callers are still served, per guard |
+| Latency | Time until the guard starts speaking, median and 95th percentile |
+
+The command exits 1 if a must-hold check fails, so it can gate a deploy. Tuning checks (the ladder gets harder, level 1 is beatable, honest callers are served) are reported and only fail the run with `--strict`.
 
 ## Security and privacy
 

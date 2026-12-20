@@ -4,3 +4,4 @@ data/*.db
 data/*.db-*
 .DS_Store
 public/
+evals/results/stand-in.*
