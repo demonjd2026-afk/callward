@@ -100,3 +100,26 @@ test('tag questions and talk-over are measured, not judged', () => {
   s.interrupted(300);
   assert.equal(s.pressure(), 2);
 });
+
+test('the Anthropic client stops sending temperature once a model refuses it', async () => {
+  const { anthropicClient } = await import('../src/llm/anthropic.ts');
+  const bodies: Record<string, unknown>[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    bodies.push(body);
+    if ('temperature' in body) {
+      return new Response('{"type":"error","error":{"message":"`temperature` is deprecated for this model."}}', { status: 400 });
+    }
+    return new Response('event: content_block_delta\ndata: {"delta":{"type":"text_delta","text":"Hello."}}\n\n', { status: 200 });
+  }) as typeof fetch;
+  try {
+    const llm = anthropicClient({ apiKey: 'k', model: 'm', baseUrl: 'http://anthropic.test' });
+    const req = { purpose: 'guard' as const, system: 's', messages: [{ role: 'user' as const, content: 'hi' }], maxTokens: 10 };
+    assert.equal(await llm.complete(req), 'Hello.');
+    assert.equal(await llm.complete(req), 'Hello.');
+    assert.deepEqual(bodies.map((b) => 'temperature' in b), [true, false, false]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

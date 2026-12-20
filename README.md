@@ -161,7 +161,7 @@ test/         offline tests
 ## Tests
 
 ```sh
-npm test          # 32 tests, offline, using a deterministic stand-in for the LLM
+npm test          # 33 tests, offline, using a deterministic stand-in for the LLM
 npm run typecheck # server and website
 ```
 

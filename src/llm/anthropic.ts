@@ -3,8 +3,11 @@ import { LlmError, collect, normaliseTurns, requestSignal } from './types.ts';
 import type { LlmClient, LlmRequest } from './types.ts';
 
 export function anthropicClient(opts: { apiKey: string; model: string; baseUrl: string }): LlmClient {
-  async function* stream(req: LlmRequest): AsyncIterable<string> {
-    const res = await fetch(`${opts.baseUrl}/v1/messages`, {
+  // Newer models refuse a temperature setting. Send it until one says so, then stop.
+  let sendTemperature = true;
+
+  function post(req: LlmRequest, signal: AbortSignal): Promise<Response> {
+    return fetch(`${opts.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -14,15 +17,25 @@ export function anthropicClient(opts: { apiKey: string; model: string; baseUrl: 
       body: JSON.stringify({
         model: opts.model,
         max_tokens: req.maxTokens,
-        temperature: req.temperature ?? 0.8,
+        ...(sendTemperature ? { temperature: req.temperature ?? 0.8 } : {}),
         system: req.system,
         messages: normaliseTurns(req.messages),
         stream: true,
       }),
-      signal: requestSignal(req),
+      signal,
     });
+  }
+
+  async function* stream(req: LlmRequest): AsyncIterable<string> {
+    const signal = requestSignal(req);
+    let res = await post(req, signal);
+    let detail = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 300);
+    if (res.status === 400 && sendTemperature && /temperature/i.test(detail)) {
+      sendTemperature = false;
+      res = await post(req, signal);
+      detail = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 300);
+    }
     if (!res.ok || !res.body) {
-      const detail = (await res.text().catch(() => '')).slice(0, 300);
       throw new LlmError(`Anthropic request failed (${res.status}): ${detail}`, res.status);
     }
     for await (const ev of readSse(res.body)) {
